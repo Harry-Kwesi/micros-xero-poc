@@ -30,7 +30,12 @@ exec > >(tee -a /var/log/poc-bootstrap.log) 2>&1
 echo "=== bootstrap started $(date -u) ==="
 
 # Keep a copy of this script so it can be re-run.
-if [ "$(readlink -f "$0")" != "$POC/bootstrap.sh" ]; then cp "$0" "$POC/bootstrap.sh"; fi
+# (When piped in with "curl ... | bash" there is no file to copy, so fetch it.)
+if [ -f "$0" ]; then
+  [ "$(readlink -f "$0")" = "$POC/bootstrap.sh" ] || cp "$0" "$POC/bootstrap.sh"
+else
+  curl -fsSL https://raw.githubusercontent.com/Harry-Kwesi/micros-xero-poc/main/deploy/aws/bootstrap.sh -o "$POC/bootstrap.sh" || true
+fi
 
 rand() { openssl rand -hex "${1:-24}"; }
 # Secrets are created once and reused on re-runs.
