@@ -45,16 +45,26 @@ secret() { local f="$STATE/$1"; [ -s "$f" ] || rand "${2:-24}" > "$f"; chmod 600
 export DEBIAN_FRONTEND=noninteractive
 # Mirrors sometimes answer 503 for a moment; retry instead of giving up.
 echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries
-if ! command -v docker >/dev/null; then
+# Install only what is needed; if the AWS mirror keeps failing, switch to
+# Ubuntu's main server and try again.
+apt_install() {
+  apt-get install -y --no-install-recommends "$@" && return 0
+  echo "AWS Ubuntu mirror failed; switching to archive.ubuntu.com"
+  sed -i -E 's#http://[a-z0-9-]+\.ec2\.archive\.ubuntu\.com#http://archive.ubuntu.com#g' \
+    /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true
   apt-get update -y
-  apt-get install -y ca-certificates curl git python3 jq debian-keyring debian-archive-keyring apt-transport-https gnupg
+  apt-get install -y --no-install-recommends "$@"
+}
+if ! command -v docker >/dev/null || ! command -v caddy >/dev/null; then
+  apt-get update -y
+  apt_install ca-certificates curl git python3 jq debian-keyring debian-archive-keyring apt-transport-https gnupg
   install -m 0755 -d /etc/apt/keyrings
   curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
   curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -y
-  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin caddy
+  apt_install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin caddy
 fi
 
 # The Next.js build wants more memory than a small instance has.
