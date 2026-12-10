@@ -41,6 +41,14 @@ rand() { openssl rand -hex "${1:-24}"; }
 # Secrets are created once and reused on re-runs.
 secret() { local f="$STATE/$1"; [ -s "$f" ] || rand "${2:-24}" > "$f"; chmod 600 "$f"; cat "$f"; }
 
+# ---- Disk space ---------------------------------------------------------------
+FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+if [ "${FREE_GB:-0}" -lt 12 ]; then
+  echo "Only ${FREE_GB}G free on /. The build needs about 12G: give the instance a 30 GiB disk"
+  echo "(EC2 > Volumes > Modify volume), then run: sudo growpart /dev/nvme0n1 1 && sudo resize2fs /dev/nvme0n1p1"
+  exit 1
+fi
+
 # ---- Packages ---------------------------------------------------------------
 export DEBIAN_FRONTEND=noninteractive
 # Mirrors sometimes answer 503 for a moment; retry instead of giving up.
@@ -69,8 +77,12 @@ fi
 
 # The Next.js build wants more memory than a small instance has.
 if ! swapon --show | grep -q /swapfile; then
-  fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
-  grep -q /swapfile /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  rm -f /swapfile
+  if fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile; then
+    grep -q /swapfile /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  else
+    rm -f /swapfile; echo "Could not create swap; continuing without it"
+  fi
 fi
 mkdir -p /dev/bus/usb   # the compose file mounts this for USB printers; EC2 has none
 
