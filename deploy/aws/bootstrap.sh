@@ -38,6 +38,8 @@ secret() { local f="$STATE/$1"; [ -s "$f" ] || rand "${2:-24}" > "$f"; chmod 600
 
 # ---- Packages ---------------------------------------------------------------
 export DEBIAN_FRONTEND=noninteractive
+# Mirrors sometimes answer 503 for a moment; retry instead of giving up.
+echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries
 if ! command -v docker >/dev/null; then
   apt-get update -y
   apt-get install -y ca-certificates curl git python3 jq debian-keyring debian-archive-keyring apt-transport-https gnupg
