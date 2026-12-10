@@ -44,9 +44,58 @@ class XeroClient:
         self._tok, self._exp = data["access_token"], time.time() + data.get("expires_in", 1800)
         return self._tok
 
-    def post_manual_journal(self, payload: dict, idempotency_key: str, retries: int = 3) -> dict:
+    def request(self, method: str, path: str, payload: dict | None = None) -> dict:
+        """One call to the Accounting API (used for setup checks; posting has its own retries)."""
+        req = urllib.request.Request(
+            f"{API}/{path}", method=method,
+            data=json.dumps(payload).encode() if payload is not None else None,
+            headers={"Authorization": f"Bearer {self._token()}",
+                     "Content-Type": "application/json", "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Xero {method} {path} failed ({e.code}): {e.read().decode()[:500]}") from e
+
+    def sales_tax_type(self, rate_percent) -> str:
+        """The organisation's TaxType for sales at `rate_percent` (e.g. 9 for Singapore GST).
+
+        XERO_TAX_TYPE wins if set. Otherwise the active tax rate with that
+        effective rate that can apply to revenue is used.
+        """
+        if os.getenv("XERO_TAX_TYPE"):
+            return os.environ["XERO_TAX_TYPE"]
+        if getattr(self, "_tax_type", None):
+            return self._tax_type
+        rates = self.request("GET", "TaxRates").get("TaxRates", [])
+        found = [r for r in rates if r.get("Status") == "ACTIVE" and r.get("CanApplyToRevenue")
+                 and abs(float(r.get("EffectiveRate", -1)) - float(rate_percent)) < 0.001]
+        if not found:
+            raise RuntimeError(
+                f"This Xero organisation has no active {rate_percent}% sales tax rate. Add one in Xero "
+                f"(Accounting > Advanced > Tax rates > New tax rate, {rate_percent}%), or set XERO_TAX_TYPE.")
+        self._tax_type = found[0]["TaxType"]
+        return self._tax_type
+
+    def post_manual_journal(self, payload: dict, idempotency_key: str, retries: int = 3,
+                            tax_rate_percent=None) -> dict:
         if self.dry_run:
             return {"dry_run": True, "would_post": f"{API}/ManualJournals", "idempotency_key": idempotency_key}
+        if any("PLACEHOLDER" in str(l.get("TaxType", "")) for mj in payload.get("ManualJournals", [payload])
+               for l in mj.get("JournalLines", [])):
+            # The mapping ships with a placeholder; swap in this organisation's real code.
+            real = self.sales_tax_type(tax_rate_percent if tax_rate_percent is not None else 9)
+            payload = json.loads(json.dumps(payload))
+            for mj in payload.get("ManualJournals", [payload]):
+                for l in mj.get("JournalLines", []):
+                    if "PLACEHOLDER" in str(l.get("TaxType", "")):
+                        l["TaxType"] = real
+        if os.getenv("XERO_NO_TRACKING") == "1":
+            # For organisations that can't take another tracking category (Xero allows two).
+            payload = json.loads(json.dumps(payload))
+            for mj in payload.get("ManualJournals", [payload]):
+                for l in mj.get("JournalLines", []):
+                    l.pop("Tracking", None)
         body = json.dumps(payload).encode()
         for attempt in range(retries + 1):
             req = urllib.request.Request(

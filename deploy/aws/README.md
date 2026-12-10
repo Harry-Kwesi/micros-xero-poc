@@ -43,19 +43,40 @@ Both get free HTTPS certificates automatically. You don't need a domain, althoug
 
 ## Posting to a real Xero company
 
-Create a Xero **Custom Connection** app for a demo company with the `accounting.transactions` and `accounting.settings` scopes. Then, on the server:
+Use Xero's free **Demo Company** for the demo.
 
-```bash
-sudo nano /etc/micros-xero-poc.env
-```
+1. Go to developer.xero.com, then **My Apps → New app → Custom connection**. Choose the scopes `accounting.transactions` and `accounting.settings`, and authorise it against the Demo Company.
+2. On the server, put the app's Client ID and Client Secret in the settings file:
 
-Fill in `XERO_CLIENT_ID` and `XERO_CLIENT_SECRET`, set `XERO_LIVE=1`, and restart the connector:
+   ```bash
+   sudo nano /etc/micros-xero-poc.env
+   ```
 
-```bash
-sudo systemctl restart micros-xero-poc
-```
+3. Check the Demo Company. This reports what is missing and changes nothing:
 
-Before going live, check the account codes in `config/mapping.json` against the Xero company's chart of accounts.
+   ```bash
+   cd /opt/poc/micros-xero-poc && sudo bash -c 'set -a; . /etc/micros-xero-poc.env; set +a; python3 -m poc.xero_setup'
+   ```
+
+   It needs a **9% sales tax rate**. The Demo Company is not a Singapore company, so add one in Xero first (**Accounting → Advanced → Tax rates → New tax rate**, 9%).
+
+4. Add the missing accounts and the "Location" tracking options:
+
+   ```bash
+   cd /opt/poc/micros-xero-poc && sudo bash -c 'set -a; . /etc/micros-xero-poc.env; set +a; python3 -m poc.xero_setup --create'
+   ```
+
+5. Set `XERO_LIVE=1` in the same settings file, then restart the connector:
+
+   ```bash
+   sudo systemctl restart micros-xero-poc
+   ```
+
+   Posted journals appear in Xero under **Accounting → Manual journals** as drafts.
+
+Optional settings in the same file:
+- `XERO_TAX_TYPE=...` forces a specific tax code.
+- `XERO_NO_TRACKING=1` posts without the Location tracking category, for organisations that already use both of Xero's tracking slots.
 
 ## Good to know
 

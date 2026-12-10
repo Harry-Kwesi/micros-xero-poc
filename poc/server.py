@@ -79,7 +79,9 @@ def post_journal(r, xero: XeroClient, state: State) -> dict:
     payload_dir = ROOT / "out/payloads"
     payload_dir.mkdir(parents=True, exist_ok=True)
     (payload_dir / f"{r.idempotency_key}.json").write_text(json.dumps(r.payload, indent=2))
-    res = xero.post_manual_journal(r.payload, r.idempotency_key)
+    rate = load_cfg().get("tax", {}).get("rate")
+    res = xero.post_manual_journal(r.payload, r.idempotency_key,
+                                   tax_rate_percent=float(rate) * 100 if rate is not None else None)
     res = {**res, "debits": str(r.debits)}   # remembered so later sales on the same day can be flagged
     out.update(status="dry_run" if res.get("dry_run") else "posted", xero=res)
     if res.get("dry_run"):

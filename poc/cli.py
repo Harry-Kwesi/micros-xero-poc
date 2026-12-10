@@ -84,7 +84,9 @@ def main(argv=None):
             row["status"] = "already_posted"
         else:
             (out / "payloads" / f"{r.idempotency_key}.json").write_text(json.dumps(r.payload, indent=2))
-            res = xero.post_manual_journal(r.payload, r.idempotency_key)
+            rate = cfg.get("tax", {}).get("rate")
+            res = xero.post_manual_journal(r.payload, r.idempotency_key,
+                                           tax_rate_percent=float(rate) * 100 if rate is not None else None)
             row["status"] = "dry_run" if res.get("dry_run") else "posted"
             row["xero"] = res
             if not res.get("dry_run"):
