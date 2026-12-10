@@ -1,0 +1,31 @@
+business_date,location_ref,location_name,type,code,name,amount
+2026-12-08,A-01,Robertson Quay,SALE,FOOD,Food,2140.50
+2026-12-08,A-01,Robertson Quay,SALE,BEV,Soft Drinks,310.20
+2026-12-08,A-01,Robertson Quay,SALE,ALC,Alcohol,980.00
+2026-12-08,A-01,Robertson Quay,DISCOUNT,MGR,Manager Discount,85.70
+2026-12-08,A-01,Robertson Quay,SERVICE,SC,Service Charge 10%,334.50
+2026-12-08,A-01,Robertson Quay,TIP,TIP,Card Tips,40.00
+2026-12-08,A-01,Robertson Quay,TENDER,CASH,Cash,312.40
+2026-12-08,A-01,Robertson Quay,TENDER,CARD,Visa/Mastercard,2001.36
+2026-12-08,A-01,Robertson Quay,TENDER,AMEX,Amex,345.38
+2026-12-08,A-01,Robertson Quay,TENDER,NETS,NETS,600.00
+2026-12-08,A-01,Robertson Quay,TENDER,PAYNOW,PayNow,460.37
+2026-12-08,A-01,Robertson Quay,TAX,GST,GST 9%,303.81
+2026-12-08,A-01,Robertson Quay,OVER_SHORT,CASH,Cash variance,-2.40
+2026-12-08,A-01,Robertson Quay,CHECKS,,Checks,142
+2026-12-08,A-01,Robertson Quay,GUESTS,,Guests,301
+2026-12-09,A-01,Robertson Quay,SALE,FOOD,Food,1890.00
+2026-12-09,A-01,Robertson Quay,SALE,BEV,Soft Drinks,265.40
+2026-12-09,A-01,Robertson Quay,SALE,ALC,Alcohol,1120.75
+2026-12-09,A-01,Robertson Quay,DISCOUNT,MGR,Manager Discount,40.00
+2026-12-09,A-01,Robertson Quay,SERVICE,SC,Service Charge 10%,323.62
+2026-12-09,A-01,Robertson Quay,TIP,TIP,Card Tips,25.00
+2026-12-09,A-01,Robertson Quay,TENDER,CASH,Cash,250.00
+2026-12-09,A-01,Robertson Quay,TENDER,CARD,Visa/Mastercard,1810.17
+2026-12-09,A-01,Robertson Quay,TENDER,AMEX,Amex,402.00
+2026-12-09,A-01,Robertson Quay,TENDER,GRAB,GrabFood,450.00
+2026-12-09,A-01,Robertson Quay,TENDER,NETS,NETS,400.00
+2026-12-09,A-01,Robertson Quay,TENDER,PAYNOW,PayNow,272.60
+2026-12-09,A-01,Robertson Quay,TAX,GST,GST 9%,293.93
+2026-12-09,A-01,Robertson Quay,CHECKS,,Checks,128
+2026-12-09,A-01,Robertson Quay,GUESTS,,Guests,276

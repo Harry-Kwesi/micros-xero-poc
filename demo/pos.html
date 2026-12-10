@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Till to Xero simulator</title>
+<meta name="claude:search" content="An interactive point-of-sale simulator for restaurants: ring up orders at three sample outlets, take payment by cash, card, NETS, PayNow or GrabFood, close the day, and see the end-of-day export and the balanced Xero journal it produces. A dark touchscreen till with menu tiles, a running check, an end-of-day report and a journal posting screen.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE a working product mock-up shown to a restaurant operator and their accountant
+   IDEA a countertop touchscreen till whose end-of-day close flows into the books
+   PICTURE the till itself: menu tiles, the live check, tender keys; then the journal
+   COLOUR fixed night terminal #0f1317, panels #192028, blue for Simphony outlets, amber for Atlas, green for pay
+   TYPE Figtree 800 + Figtree
+   LAYOUT top bar with outlet switch and tabs; menu left, check right; stacks on phones */
+:root{color-scheme:dark;--bg:#0f1317;--p:#182027;--p2:#212b34;--rule:#2c3742;--ink:#eef2f5;--mute:#9aa7b4;--sim:#4d86ff;--atl:#ffb400;--go:#1fbf6a;--bad:#ff4d4d;--food:#ff8a50;--bev:#33c6d6;--alc:#b48cff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;cursor:pointer;border-radius:10px;min-height:44px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{opacity:.35;cursor:not-allowed}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px max(2vw,14px);background:#0a0d10;border-bottom:1px solid var(--rule)}
+.brand{font-weight:800;font-size:19px;letter-spacing:-.01em;margin-right:auto;white-space:nowrap}
+.brand small{display:block;font-weight:500;font-size:13px;color:var(--mute)}
+.outlets{display:flex;gap:6px;flex-wrap:wrap}
+.ob{background:var(--p);padding:6px 12px;text-align:left;line-height:1.2;border:2px solid transparent}
+.ob b{display:block;font-size:15px}.ob span{font-size:13px;color:var(--mute)}
+.ob.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,var(--p))}
+.mode{font-size:13px;color:var(--mute);max-width:220px}
+.mode b{color:var(--ink)}
+.tabs{display:flex;gap:4px;padding:8px max(2vw,14px) 0;border-bottom:1px solid var(--rule);overflow-x:auto}
+.tab{background:none;padding:8px 16px;border-radius:10px 10px 0 0;color:var(--mute);font-weight:700;white-space:nowrap}
+.tab.on{background:var(--p);color:var(--ink)}
+.tab i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:8px;background:var(--c,transparent)}
+main{padding:16px max(2vw,14px) 24px;max-width:1440px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.till{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);grid-template-rows:auto 1fr;gap:16px;align-items:start}
+.cats{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.cat{background:var(--p);padding:8px 16px;font-weight:700;border:2px solid transparent}
+.cat.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,var(--p))}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.it{background:color-mix(in srgb,var(--c) 16%,var(--p));min-height:92px;padding:12px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+.it:active{transform:scale(.97)}
+.it b{font-size:16px;line-height:1.2}.it span{color:var(--mute);font-variant-numeric:tabular-nums}
+.closed{grid-column:1;background:var(--p);border-radius:12px;padding:14px}
+.closed h3,.panel h3{margin:0 0 8px;font-size:16px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.row:last-child{border:0}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.mute{color:var(--mute)}
+.check{background:var(--p);border-radius:14px;padding:14px;position:sticky;top:12px;grid-column:2;grid-row:1/3}
+.chead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.chead b{font-size:18px}
+.lines{min-height:150px;max-height:300px;overflow-y:auto;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.ln{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0}
+.qty{display:flex;align-items:center;gap:2px}
+.qty button{min-height:34px;width:34px;background:var(--p2);border-radius:8px;font-weight:800}
+.qty span{width:24px;text-align:center;font-weight:700}
+.empty{color:var(--mute);text-align:center;padding:48px 8px}
+.tot{padding:8px 0}
+.tot .row{border:0;padding:3px 0}
+.grand{font-size:24px;font-weight:800;border-top:1px solid var(--rule)!important;padding-top:8px!important;margin-top:4px}
+.tog{display:flex;align-items:center;gap:8px;background:var(--p2);padding:0 12px;width:100%;justify-content:space-between;margin:6px 0 10px}
+.tog.on{background:color-mix(in srgb,var(--atl) 25%,var(--p2))}
+.pays{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pay{background:color-mix(in srgb,var(--go) 22%,var(--p2));font-weight:700;border:1px solid color-mix(in srgb,var(--go) 45%,transparent)}
+.void{background:none;color:var(--mute);width:100%;margin-top:6px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--p);border-radius:12px;padding:14px}
+.kpi b{display:block;font-size:clamp(20px,2.6vw,28px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{color:var(--mute);font-size:14px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.panel{background:var(--p);border-radius:12px;padding:16px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:700;padding:6px;border-bottom:2px solid var(--rule)}
+td{padding:8px 6px;border-bottom:1px solid var(--rule)}
+th.n,td.n{text-align:right;white-space:nowrap}
+tfoot td{font-weight:800;border-bottom:0;border-top:2px solid var(--rule)}
+.scroll{overflow-x:auto}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;min-height:44px}
+.cash{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.cash input{width:9em;text-align:right}
+pre{background:#0a0d10;border-radius:10px;padding:12px;overflow:auto;max-height:320px;font-size:13px;margin:10px 0 0}
+.btn{background:var(--p2);padding:0 16px;font-weight:700}
+.btn.go{background:var(--go);color:#04140b}
+.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.oc{background:var(--p);border-radius:12px;padding:12px 14px;text-align:left;border:2px solid transparent}
+.oc.on{border-color:var(--c)}
+.oc b{display:block}.oc small{color:var(--mute);font-size:13px}
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;margin-top:6px}
+.st::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.xg{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:16px;align-items:start}
+.big{font-size:26px;font-weight:800;margin:4px 0 10px;line-height:1.15}
+.chk{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.chk i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13px;color:#06110a;background:var(--c)}
+.fix{background:color-mix(in srgb,var(--bad) 14%,var(--p2));border-radius:10px;padding:12px;margin:10px 0}
+.fix div{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.log{font-size:14px;color:var(--mute);margin-top:12px;overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#fff;color:#0b0f12;padding:12px 18px;border-radius:12px;font-weight:700;box-shadow:0 8px 24px #0008;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100% - 32px)}
+.toast.on{opacity:1}
+.foot{color:var(--mute);font-size:13px;padding:0 max(2vw,14px) 24px;max-width:1440px;margin:0 auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}.it:active{transform:none}}
+@media(max-width:900px){.till,.xg,.g2{grid-template-columns:minmax(0,1fr)}.check{position:static;grid-column:1;grid-row:auto}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.strip{grid-template-columns:minmax(0,1fr)}.items{grid-template-columns:repeat(2,minmax(0,1fr))}.mode{max-width:none;width:100%}table{font-size:13px}th,td{padding:6px 4px}.hs{display:none}}
+</style></head><body>
+<header class="bar">
+  <div class="brand">Till to Xero<small>POS simulator · proof of concept</small></div>
+  <div class="outlets" id="outlets"></div>
+  <div class="mode" id="mode"></div>
+</header>
+<nav class="tabs" id="tabs">
+  <button class="tab" data-t="till">Till</button>
+  <button class="tab" data-t="eod">End of day</button>
+  <button class="tab" data-t="xero">Xero<i id="xdot"></i></button>
+</nav>
+<main>
+  <section class="view" id="v-till"><div class="till">
+    <div>
+      <div class="cats" id="cats"></div>
+      <div class="items" id="items"></div>
+    </div>
+    <aside class="check" id="check"></aside>
+    <div class="closed"><h3 id="ctitle">Closed checks</h3><div id="clist"></div></div>
+  </div></section>
+  <section class="view" id="v-eod"></section>
+  <section class="view" id="v-xero"></section>
+</main>
+<p class="foot">Simulator for demonstration only. Menu, outlets and sales are sample data. It is not Oracle or Xero software and is not affiliated with either; it produces data in the shape the integration expects from Simphony's reporting API and from an Atlas end-of-day export. <button class="btn" data-reset style="min-height:36px;margin-left:8px">Reset demo</button></p>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const CFG = __MAPPING__;
+const OUTLETS = [
+  {id:'1001', name:'Tanjong Pagar', sys:'simphony'},
+  {id:'1002', name:'Holland Village', sys:'simphony'},
+  {id:'A-01', name:'Robertson Quay', sys:'atlas'}];
+const SYS = {simphony:{label:'Simphony', c:'var(--sim)'}, atlas:{label:'Atlas', c:'var(--atl)'}};
+const CATS = [
+  {k:'food', name:'Food', mg:1, code:'FOOD', c:'var(--food)'},
+  {k:'bev', name:'Soft Drinks', mg:2, code:'BEV', c:'var(--bev)'},
+  {k:'alc', name:'Alcohol', mg:3, code:'ALC', c:'var(--alc)'}];
+const MENU = [
+  ['Nasi Lemak','food',1500],['Laksa','food',1600],['Chicken Rice','food',1400],['Beef Rendang','food',2400],['Satay (10 sticks)','food',1800],['Fish & Chips','food',2200],['Caesar Salad','food',1600],['Truffle Fries','food',1200],
+  ['Iced Kopi','bev',600],['Teh Tarik','bev',600],['Lime Juice','bev',700],['Coke','bev',500],['Sparkling Water','bev',600],
+  ['Tiger Draught','alc',1400],['Craft IPA','alc',1700],['House Red','alc',1600],['House White','alc',1600],['Gin & Tonic','alc',2000]
+].map(([n,k,p],i) => ({id:i, name:n, cat:k, price:p}));
+const TENDERS = [
+  {k:'cash', name:'Cash', s:10, a:'CASH'}, {k:'card', name:'Visa/Mastercard', s:20, a:'CARD'},
+  {k:'amex', name:'Amex', s:30, a:'AMEX'}, {k:'nets', name:'NETS', s:50, a:'NETS'},
+  {k:'paynow', name:'PayNow', s:60, a:'PAYNOW'}, {k:'grab', name:'GrabFood', s:70, a:'GRAB'},
+  {k:'gift', name:'Gift card', s:40, a:null}];
+const EXTRA_ACCOUNTS = [['094','NETS Clearing'],['095','PayNow Clearing'],['096','GrabFood Clearing'],['092','Card Clearing - Visa/MC'],['091','Cash Clearing']];
+const KEY = 'till-to-xero.v1';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const sgd = c => (c < 0 ? '-' : '') + 'S$' + (Math.abs(c)/100).toLocaleString('en-SG',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dec = c => (c/100).toFixed(2);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const addDay = (s,n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const nice = s => new Date(s + 'T12:00:00').toLocaleDateString('en-SG',{weekday:'short',day:'numeric',month:'short'});
+const tendersFor = o => TENDERS.filter(t => o.sys === 'simphony' || t.a);
+
+/* ---------- money maths: Singapore "++" pricing ---------- */
+const calc = ck => {
+  const net = {food:0,bev:0,alc:0};
+  ck.items.forEach(l => { const m = MENU[l.id]; net[m.cat] += m.price * l.q; });
+  const sub = net.food + net.bev + net.alc;
+  const disc = ck.disc ? Math.round(sub * 0.10) : 0;
+  const svc = Math.round((sub - disc) * 0.10);
+  const gst = Math.round((sub - disc + svc) * 0.09);
+  return {net, sub, disc, svc, gst, total: sub - disc + svc + gst};
+};
+
+/* ---------- sample day so the till opens mid-service ---------- */
+const seedDay = (o, date) => {
+  let s = [...(o.id + date)].reduce((a,c) => a*31 + c.charCodeAt(0), 7) % 2147483647 || 1;
+  const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const n = 16 + Math.floor(rnd() * 10), checks = [];
+  const tw = o.sys === 'simphony' ? ['card','card','card','nets','nets','paynow','paynow','cash','amex','gift'] : ['card','card','card','nets','nets','paynow','cash','amex'];
+  for (let i = 0; i < n; i++) {
+    const items = [], k = 1 + Math.floor(rnd() * 5);
+    for (let j = 0; j < k; j++) { const m = pick(MENU), ex = items.find(x => x.id === m.id); ex ? ex.q++ : items.push({id:m.id, q:1}); }
+    const mins = 11*60 + Math.floor(i * (600 / n) + rnd() * 20);
+    checks.push({no: 1001 + i, t:`${String(Math.floor(mins/60)).padStart(2,'0')}:${String(mins%60).padStart(2,'0')}`, items, disc: rnd() < 0.12, tender: pick(tw), guests: 1 + Math.floor(rnd() * 4)});
+  }
+  if (o.id !== '1001') checks[Math.floor(n/2)].tender = 'grab';   // delivery orders the mapping doesn't know yet
+  return {date, checks, open:{items:[], disc:false}, cash:null, posted:null};
+};
+
+let S;
+const fresh = () => { const d = today(); return {tab:'till', outlet:'1001', cat:'food', map:{}, days:Object.fromEntries(OUTLETS.map(o => [o.id, seedDay(o, d)]))}; };
+try { S = JSON.parse(localStorage.getItem(KEY)) } catch (e) { S = null }
+if (!S || !S.days || !OUTLETS.every(o => S.days[o.id])) S = fresh();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch (e) {} };
+const O = () => OUTLETS.find(o => o.id === S.outlet);
+const D = () => S.days[S.outlet];
+
+/* ---------- end-of-day summary, in the same shape the Python side uses ---------- */
+const summarise = (o, day) => {
+  const net = {food:0,bev:0,alc:0}; let disc = 0, svc = 0, gst = 0, guests = 0;
+  const tend = {};
+  day.checks.forEach(ck => { const r = calc(ck);
+    CATS.forEach(c => net[c.k] += r.net[c.k]); disc += r.disc; svc += r.svc; gst += r.gst; guests += ck.guests;
+    const t = tend[ck.tender] || (tend[ck.tender] = {amt:0, cnt:0}); t.amt += r.total; t.cnt++; });
+  // Spread the GST actually collected across the taxable lines so the GST-inclusive journal balances to the cent.
+  const base = net.food + net.bev + net.alc - disc + svc;
+  const share = v => base ? Math.round(gst * v / base) : 0;
+  const g = {food:share(net.food), bev:share(net.bev), alc:share(net.alc), disc:share(disc)};
+  g.svc = gst - (g.food + g.bev + g.alc - g.disc);
+  const sim = o.sys === 'simphony';
+  const cashExp = tend.cash ? tend.cash.amt : 0;
+  const declared = day.cash == null ? cashExp : day.cash;
+  return {
+    o, date: day.date, net, disc, svc, gst, guests, checks: day.checks.length, cashExp, overShort: declared - cashExp,
+    sales: CATS.filter(c => net[c.k]).map(c => ({key: sim ? `MG:${c.mg}` : `SAL:${c.code}`, name:c.name, amt: net[c.k] + g[c.k], net: net[c.k]})),
+    discounts: disc ? [{key: sim ? 'DSC:1' : 'DIS:MGR', name:'Staff / Manager 10%', amt: disc + g.disc}] : [],
+    service: svc ? [{key: sim ? 'SVC:1' : 'SER:SC', name:'Service Charge 10%', amt: svc + g.svc}] : [],
+    tenders: tendersFor(o).filter(t => tend[t.k]).map(t => ({key: sim ? `TMED:${t.s}` : `TEN:${t.a}`, name:t.name, amt: tend[t.k].amt, cnt: tend[t.k].cnt}))
+  };
+};
+
+/* ---------- what each POS would export ---------- */
+const biPayload = s => {
+  const w = rows => ({locRef: s.o.id, busDt: s.date, curr:'SGD', revenueCenters:[Object.assign({rvcNum:1}, rows)]});
+  return {
+    _location_name: s.o.name,
+    operations: w({rvcName:'Dining', chkCnt:s.checks, gstCnt:s.guests, overShortTtl:+dec(s.overShort)}),
+    major_groups: w({majorGroups: s.sales.map(l => ({mjrGrpNum:+l.key.split(':')[1], name:l.name, slsTtl:+dec(l.amt)}))}),
+    tenders: w({tenderMedias: s.tenders.map(l => ({tmedNum:+l.key.split(':')[1], name:l.name, ttl:+dec(l.amt), cnt:l.cnt}))}),
+    discounts: w({discounts: s.discounts.map(l => ({dscNum:1, name:l.name, ttl:+dec(l.amt)}))}),
+    service_charges: w({serviceCharges: s.service.map(l => ({svcChgNum:1, name:l.name, ttl:+dec(l.amt), isTip:false}))}),
+    taxes: w({taxes:[{taxNum:1, name:'GST 9%', taxCollTtl:+dec(s.gst)}]})
+  };
+};
+const atlasCsv = s => {
+  const r = [['business_date','location_ref','location_name','type','code','name','amount']];
+  const add = (t,code,name,amt) => r.push([s.date, s.o.id, s.o.name, t, code, name, amt]);
+  s.sales.forEach(l => add('SALE', l.key.split(':')[1], l.name, dec(l.amt)));
+  s.discounts.forEach(l => add('DISCOUNT','MGR', l.name, dec(l.amt)));
+  s.service.forEach(l => add('SERVICE','SC', l.name, dec(l.amt)));
+  s.tenders.forEach(l => add('TENDER', l.key.split(':')[1], l.name, dec(l.amt)));
+  add('TAX','GST','GST 9%', dec(s.gst));
+  if (s.overShort) add('OVER_SHORT','CASH','Cash variance', dec(s.overShort));
+  add('CHECKS','','Checks', s.checks); add('GUESTS','','Guests', s.guests);
+  return r.map(x => x.map(v => /[",]/.test(String(v)) ? `"${String(v).replace(/"/g,'""')}"` : v).join(',')).join('\n');
+};
+
+/* ---------- journal builder (mirrors poc/transform.py) ---------- */
+const journal = s => {
+  const lines = [], errors = [], warnings = [];
+  const tenders = Object.assign({}, CFG.tenders, S.map);
+  const look = (sec, key) => sec[key] || sec['*'];
+  const loc = CFG.locations[`${s.o.sys}:${s.o.id}`];
+  if (!loc) errors.push({msg:`Outlet ${s.o.name} isn't mapped to a Xero tracking option`});
+  const add = (secName, sec, l, sign) => { const m = look(sec, l.key);
+    if (!m) { errors.push({msg:`Unmapped ${secName} "${l.name}" (${l.key}) = ${sgd(l.amt)}`, key:l.key, name:l.name}); return; }
+    lines.push({account:m.account, amt: sign * l.amt, desc:`${m.label} (${l.name})`, tax:m.tax_type || 'NONE'}); };
+  s.sales.forEach(l => add('sales category', CFG.sales, l, -1));
+  s.discounts.forEach(l => add('discount', CFG.discounts, l, 1));
+  s.service.forEach(l => add('service charge', CFG.service_charges, l, -1));
+  const os = CFG.cash_over_short;
+  s.tenders.forEach(l => { const m = tenders[l.key];
+    if (!m) { errors.push({msg:`Unmapped payment type "${l.name}" (${l.key}) = ${sgd(l.amt)}`, key:l.key, name:l.name}); return; }
+    const amt = l.amt + (os.cash_tender.includes(l.key) ? s.overShort : 0);
+    lines.push({account:m.account, amt, desc:`${m.label} (${l.name})`, tax:'NONE'}); });
+  if (s.overShort) lines.push({account:os.account, amt:-s.overShort, desc:os.label, tax:'NONE'});
+  const diff = lines.reduce((a,l) => a + l.amt, 0);
+  if (diff && !errors.length) {
+    if (Math.abs(diff) <= 5) { lines.push({account:CFG.posting.rounding_account, amt:-diff, desc:'POS rounding', tax:'NONE'}); warnings.push(`Rounded ${sgd(diff)} to account ${CFG.posting.rounding_account}`); }
+    else errors.push({msg:`Payments and sales differ by ${sgd(diff)}`});
+  }
+  const debits = lines.reduce((a,l) => a + Math.max(l.amt,0), 0), credits = -lines.reduce((a,l) => a + Math.min(l.amt,0), 0);
+  return {lines, errors, warnings, debits, credits, ok: !errors.length && s.checks > 0, key:`pos-${s.o.sys}-${s.o.id}-${s.date}`};
+};
+
+/* ---------- local server (real Xero) or simulated ---------- */
+let SERVER = null;
+fetch('api/health').then(r => r.ok ? r.json() : null).then(j => { if (j && j.app === 'till-to-xero') { SERVER = j; render(); } }).catch(() => {});
+
+let toastT;
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); };
+
+const statusOf = o => { const d = S.days[o.id];
+  if (d.posted) return ['Posted', 'var(--go)'];
+  const j = journal(summarise(o, d));
+  return j.ok ? ['Ready to post', 'var(--sim)'] : (d.checks.length ? ['Needs mapping', 'var(--bad)'] : ['No sales yet', 'var(--mute)']); };
+
+/* ---------- rendering ---------- */
+const renderTop = () => {
+  $('outlets').innerHTML = OUTLETS.map(o => `<button class="ob ${o.id===S.outlet?'on':''}" data-o="${esc(o.id)}" style="--c:${SYS[o.sys].c}"><b>${esc(o.name)}</b><span>${SYS[o.sys].label} · ${esc(nice(S.days[o.id].date))}</span></button>`).join('');
+  $('mode').innerHTML = SERVER ? `Connected to local server. Xero: <b>${SERVER.live ? 'live (demo company)' : 'dry run'}</b>` : `Xero posting is <b>simulated</b> here. Run the local server to post for real.`;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + S.tab));
+  $('xdot').style.setProperty('--c', statusOf(O())[1]);
+};
+
+const renderTill = () => {
+  const o = O(), d = D(), locked = !!d.posted;
+  $('cats').innerHTML = CATS.map(c => `<button class="cat ${c.k===S.cat?'on':''}" data-cat="${c.k}" style="--c:${c.c}">${c.name}</button>`).join('');
+  const cat = CATS.find(c => c.k === S.cat);
+  $('items').innerHTML = MENU.filter(m => m.cat === S.cat).map(m => `<button class="it" data-add="${m.id}" style="--c:${cat.c}" ${locked?'disabled':''}><b>${esc(m.name)}</b><span>${sgd(m.price)}</span></button>`).join('');
+  const recent = d.checks.slice().reverse();
+  $('ctitle').textContent = `Closed checks today: ${d.checks.length}`;
+  $('clist').innerHTML = recent.length ? recent.slice(0, 6).map(ck => `<div class="row"><span>#${ck.no} <span class="mute">${esc(ck.t)} · ${esc(TENDERS.find(t=>t.k===ck.tender).name)}</span></span><span class="num">${sgd(calc(ck).total)}</span></div>`).join('') + (recent.length > 6 ? `<div class="row mute">and ${recent.length-6} earlier</div>` : '') : '<div class="mute">No checks yet today.</div>';
+  const ck = d.open, r = calc(ck), no = 1001 + d.checks.length;
+  const lines = ck.items.map((l,i) => { const m = MENU[l.id]; return `<div class="ln"><div class="qty"><button data-dec="${i}" aria-label="Remove one ${esc(m.name)}">−</button><span>${l.q}</span><button data-inc="${i}" aria-label="Add one ${esc(m.name)}">+</button></div><span>${esc(m.name)}</span><span class="num">${sgd(m.price*l.q)}</span></div>`; }).join('');
+  $('check').innerHTML = locked
+    ? `<div class="chead"><b>Day closed</b></div><p class="mute">${esc(o.name)}'s ${esc(nice(d.date))} sales have been posted to Xero. Start the next business day to keep trading.</p><button class="btn go" data-next style="width:100%">Start ${esc(nice(addDay(d.date,1)))}</button>`
+    : `<div class="chead"><b>Check #${no}</b><span class="mute">${esc(o.name)}</span></div>
+    <div class="lines">${lines || '<div class="empty">Tap menu items to start a check.</div>'}</div>
+    <div class="tot">
+      <div class="row"><span>Subtotal</span><span class="num">${sgd(r.sub)}</span></div>
+      ${r.disc ? `<div class="row"><span>Discount 10%</span><span class="num">-${sgd(r.disc)}</span></div>` : ''}
+      <div class="row"><span>Service charge 10%</span><span class="num">${sgd(r.svc)}</span></div>
+      <div class="row"><span>GST 9%</span><span class="num">${sgd(r.gst)}</span></div>
+      <div class="row grand"><span>Total</span><span class="num">${sgd(r.total)}</span></div>
+    </div>
+    <button class="tog ${ck.disc?'on':''}" data-disc aria-pressed="${ck.disc}"><span>Staff / manager discount 10%</span><b>${ck.disc?'On':'Off'}</b></button>
+    <div class="pays">${tendersFor(o).map(t => `<button class="pay" data-pay="${t.k}" ${ck.items.length?'':'disabled'}>${esc(t.name)}</button>`).join('')}</div>
+    <button class="void" data-void ${ck.items.length?'':'disabled'}>Void check</button>`;
+};
+
+const renderEod = () => {
+  const o = O(), d = D(), s = summarise(o, d);
+  const takings = s.tenders.reduce((a,l) => a + l.amt, 0), netSales = s.net.food + s.net.bev + s.net.alc;
+  const exp = o.sys === 'simphony' ? JSON.stringify(biPayload(s), null, 2) : atlasCsv(s);
+  $('v-eod').innerHTML = `
+  <div class="kpis">
+    <div class="kpi"><b>${sgd(netSales)}</b><span>net sales before service and GST</span></div>
+    <div class="kpi"><b>${s.checks}</b><span>checks · ${s.guests} covers</span></div>
+    <div class="kpi"><b>${sgd(s.gst)}</b><span>GST collected</span></div>
+    <div class="kpi"><b>${sgd(takings)}</b><span>total takings</span></div>
+  </div>
+  <div class="g2">
+    <div class="panel"><h3>Sales by category</h3><div class="scroll"><table><thead><tr><th>Category</th><th class="n">Net</th><th class="n">Incl. GST</th></tr></thead><tbody>
+      ${s.sales.map(l => `<tr><td>${esc(l.name)}</td><td class="n">${sgd(l.net)}</td><td class="n">${sgd(l.amt)}</td></tr>`).join('')}
+      <tr><td>Discounts</td><td class="n">-${sgd(s.disc)}</td><td class="n">${s.discounts[0] ? '-' + sgd(s.discounts[0].amt) : sgd(0)}</td></tr>
+      <tr><td>Service charge 10%</td><td class="n">${sgd(s.svc)}</td><td class="n">${s.service[0] ? sgd(s.service[0].amt) : sgd(0)}</td></tr>
+      </tbody><tfoot><tr><td>Total</td><td class="n">${sgd(netSales - s.disc + s.svc)}</td><td class="n">${sgd(takings)}</td></tr></tfoot></table></div></div>
+    <div class="panel"><h3>Payments</h3><div class="scroll"><table><thead><tr><th>Payment type</th><th class="n">Count</th><th class="n">Amount</th></tr></thead><tbody>
+      ${s.tenders.map(l => `<tr><td>${esc(l.name)}</td><td class="n">${l.cnt}</td><td class="n">${sgd(l.amt)}</td></tr>`).join('') || '<tr><td colspan="3" class="mute">No payments yet.</td></tr>'}
+      </tbody><tfoot><tr><td>Total</td><td class="n">${s.checks}</td><td class="n">${sgd(takings)}</td></tr></tfoot></table></div>
+      <h3 style="margin-top:16px">Cash up</h3>
+      <div class="row"><span>Cash expected in drawer</span><span class="num">${sgd(s.cashExp)}</span></div>
+      <div class="cash"><label for="cashIn">Cash counted (S$)</label><input id="cashIn" inputmode="decimal" value="${dec(s.cashExp + s.overShort)}" ${d.posted?'disabled':''}>
+      <span class="num" style="color:${s.overShort ? (s.overShort<0?'var(--bad)':'var(--atl)') : 'var(--mute)'}">${s.overShort ? (s.overShort<0?'Short ':'Over ') + sgd(Math.abs(s.overShort)) : 'Balanced'}</span></div>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h3>${o.sys === 'simphony' ? 'What the integration reads from Simphony (reporting API, daily totals)' : 'What the integration reads from Atlas (end-of-day export)'}</h3>
+    <p class="mute" style="margin:0">This is the exact data the local server sends through the Python integration to build the Xero journal.</p>
+    <button class="btn" data-copy style="margin-top:10px">Copy</button>
+    <pre id="exp">${esc(exp)}</pre>
+  </div>`;
+};
+
+const renderXero = () => {
+  const o = O(), d = D(), s = summarise(o, d), j = journal(s);
+  const strip = OUTLETS.map(x => { const [t,c] = statusOf(x); return `<button class="oc ${x.id===S.outlet?'on':''}" data-o="${esc(x.id)}" style="--c:${SYS[x.sys].c}"><b>${esc(x.name)}</b><small>${SYS[x.sys].label} · ${esc(nice(S.days[x.id].date))}</small><br><span class="st" style="--c:${c}">${t}</span></button>`; }).join('');
+  const shown = d.posted && d.posted.lines ? d.posted : j;
+  const rows = shown.lines.map(l => `<tr><td>${esc(l.account)}</td><td>${esc(l.desc)}</td><td class="hs">${l.tax==='NONE'?'':'9%'}</td><td class="n">${l.amt>0?sgd(l.amt):''}</td><td class="n">${l.amt<0?sgd(-l.amt):''}</td></tr>`).join('');
+  const accts = [...new Map([...Object.values(CFG.tenders).map(m => [m.account, m.label]), ...EXTRA_ACCOUNTS]).entries()].sort();
+  const fixes = j.errors.filter(e => e.key).map(e => `<div class="fix"><b>${esc(e.name)}</b> payments have no Xero account yet.<div><select id="fx-${esc(e.key)}" aria-label="Xero account for ${esc(e.name)}">${accts.map(([a,l]) => `<option value="${esc(a)}" ${l.includes(e.name)?'selected':''}>${esc(a)} · ${esc(l)}</option>`).join('')}</select><button class="btn" data-map="${esc(e.key)}" data-name="${esc(e.name)}">Map</button></div></div>`).join('');
+  const other = j.errors.filter(e => !e.key).map(e => `<div class="fix">${esc(e.msg)}</div>`).join('');
+  const balanced = j.debits === j.credits && j.lines.length > 0;
+  const tick = (ok, txt) => `<div class="chk"><i style="--c:${ok?'var(--go)':'var(--bad)'}">${ok?'✓':'!'}</i><span>${txt}</span></div>`;
+  const [stTxt, stC] = statusOf(o);
+  $('v-xero').innerHTML = `<div class="strip">${strip}</div>
+  <div class="xg">
+    <div class="panel">
+      <h3>Manual journal for Xero · ${esc(o.name)}, ${esc(nice(d.date))}</h3>
+      <p class="mute" style="margin:0 0 10px">${esc(CFG.posting.narration.replace('{location}', o.name).replace('{date}', d.date))} · status ${esc(CFG.posting.status)} · amounts include GST · tracking ${esc(CFG.posting.tracking_category)}: ${esc(o.name)}</p>
+      <div class="scroll"><table><thead><tr><th>Acct</th><th>Line</th><th class="hs">GST</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5" class="mute">Ring up some sales on the till first.</td></tr>'}</tbody>
+      <tfoot><tr><td></td><td>Total</td><td class="hs"></td><td class="n">${sgd(shown.debits)}</td><td class="n">${sgd(shown.credits)}</td></tr></tfoot></table></div>
+    </div>
+    <div class="panel">
+      <span class="st" style="--c:${stC}">${stTxt}</span>
+      <div class="big">${d.posted ? 'Sent to Xero' : j.ok ? `${sgd(j.debits)} ready to post` : 'Held back from Xero'}</div>
+      ${tick(balanced, balanced ? 'Debits equal credits' : 'Journal does not balance yet')}
+      ${tick(!j.errors.some(e => e.key), j.errors.some(e => e.key) ? 'Some POS codes have no Xero account' : 'Every POS code maps to a Xero account')}
+      ${tick(true, `GST ${sgd(s.gst)} collected; Xero calculates it from the GST-inclusive lines`)}
+      ${tick(true, `Idempotency key ${esc(j.key)} stops double posting`)}
+      ${j.warnings.map(w => `<div class="log">${esc(w)}</div>`).join('')}
+      ${d.posted ? '' : fixes + other}
+      ${d.posted
+        ? `<div class="log">${esc(d.posted.note)}</div><button class="btn go" data-next style="width:100%;margin-top:12px">Start ${esc(nice(addDay(d.date,1)))} at ${esc(o.name)}</button>`
+        : `<button class="btn go" data-post style="width:100%;margin-top:12px" ${j.ok?'':'disabled'}>Close day and post to Xero</button>`}
+    </div>
+  </div>`;
+};
+
+const render = () => { renderTop(); if (S.tab === 'till') renderTill(); if (S.tab === 'eod') renderEod(); if (S.tab === 'xero') renderXero(); save(); };
+
+/* ---------- actions ---------- */
+const post = async () => {
+  const o = O(), d = D(), s = summarise(o, d), j = journal(s);
+  if (!j.ok) return;
+  if (!SERVER) {
+    d.posted = {at: Date.now(), lines: j.lines, debits: j.debits, credits: j.credits, note: `Simulated: this is the journal that would be created in Xero as a draft. Key ${j.key}.`};
+    d.open = {items:[], disc:false}; toast(`${o.name} closed and posted (simulated)`); render(); return;
+  }
+  try {
+    const body = {source:o.sys, location_ref:o.id, business_date:d.date, tender_overrides:S.map};
+    if (o.sys === 'simphony') body.payloads = biPayload(s); else body.csv = atlasCsv(s);
+    const r = await fetch('api/post', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const res = await r.json();
+    if (!r.ok || res.status === 'blocked' || res.error) { toast('Not posted: ' + (res.error || (res.errors || []).join('; '))); return; }
+    const lines = res.lines.map(l => ({account:l.account, amt:Math.round(+l.amount*100), desc:l.description, tax:l.tax}));
+    const x = res.xero || {};
+    d.posted = {at: Date.now(), lines, debits: Math.round(+res.debits*100), credits: Math.round(+res.credits*100),
+      note: x.ManualJournalID ? `Created in Xero as ${x.Status}: ManualJournalID ${x.ManualJournalID}` : res.status === 'already_posted' ? 'Already posted earlier; Xero was not called again.' : `Dry run on the local server; payload saved as out/payloads/${j.key}.json`};
+    d.open = {items:[], disc:false}; toast(`${o.name} posted`); render();
+  } catch (e) { toast('Could not reach the local server'); }
+};
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = D(), ck = d.open;
+  if (b.dataset.o) { S.outlet = b.dataset.o; }
+  else if (b.dataset.t) { S.tab = b.dataset.t; }
+  else if (b.dataset.cat) { S.cat = b.dataset.cat; }
+  else if (b.dataset.add != null) { const id = +b.dataset.add, ex = ck.items.find(x => x.id === id); ex ? ex.q++ : ck.items.push({id, q:1}); }
+  else if (b.dataset.inc != null) { ck.items[+b.dataset.inc].q++; }
+  else if (b.dataset.dec != null) { const l = ck.items[+b.dataset.dec]; if (--l.q <= 0) ck.items.splice(+b.dataset.dec, 1); }
+  else if ('disc' in b.dataset) { ck.disc = !ck.disc; }
+  else if ('void' in b.dataset) { d.open = {items:[], disc:false}; toast('Check voided'); }
+  else if (b.dataset.pay) { const r = calc(ck), t = TENDERS.find(x => x.k === b.dataset.pay), now = new Date();
+    d.checks.push({no: 1001 + d.checks.length, t:`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`, items: ck.items, disc: ck.disc, tender: t.k, guests: Math.max(1, Math.ceil(ck.items.filter(l => MENU[l.id].cat === 'food').reduce((a,l) => a + l.q, 0)))});
+    d.open = {items:[], disc:false}; toast(`Check paid by ${t.name}: ${sgd(r.total)}`); }
+  else if (b.dataset.map) { const sel = $('fx-' + b.dataset.map); const a = sel.value, label = sel.options[sel.selectedIndex].text.split(' · ')[1];
+    S.map[b.dataset.map] = {account:a, label}; toast(`${b.dataset.name} mapped to ${a} for every outlet`); }
+  else if ('post' in b.dataset) { post(); return; }
+  else if ('next' in b.dataset) { const o = O(); S.days[o.id] = {date: addDay(d.date,1), checks:[], open:{items:[], disc:false}, cash:null, posted:null}; S.tab = 'till'; toast(`${o.name}: new business day started`); }
+  else if ('reset' in b.dataset) { const t = S.tab; S = fresh(); S.tab = t; toast('Demo reset to a fresh sample day'); }
+  else if ('copy' in b.dataset) { navigator.clipboard.writeText($('exp').textContent).then(() => toast('Copied'), () => toast('Copy not allowed here')); return; }
+  else return;
+  render();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'cashIn') { const v = parseFloat(String(e.target.value).replace(/[^0-9.]/g, ''));
+    D().cash = isNaN(v) ? null : Math.round(v * 100); render(); }
+});
+render();
+}
+</script>
+</body></html>

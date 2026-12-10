@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>POS to Xero proof of concept</title>
+<meta name="claude:search" content="A proof-of-concept report for an integration that sends daily restaurant point-of-sale sales and payment totals into Xero as balanced journals. Shows a transit-map style diagram of the data flow, a table of sample days with their status, the double-entry journal for any selected day, the safeguards, and the questions needed to scope the full build.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical proposal shown to an operator and their accountant
+   IDEA a transit map: POS sources are lines that merge into one trunk ending at Xero
+   PICTURE the route diagram with live counts at each station, a red spur for held days
+   COLOUR white / night #0e1116, black ink, line blue, amber, green, red
+   TYPE Figtree 800 + Figtree
+   LAYOUT title and key figures, diagram full width, then results table beside journal */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#eef1f5);--mute:light-dark(#5b6270,#9aa3b2);--rule:light-dark(#e3e5ea,#262b35);--panel:light-dark(#f5f6f8,#161a22);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(30px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:22ch}
+h2{font-weight:800;font-size:24px;line-height:1.15;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:17px;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:end}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:var(--rule);border:2px solid var(--rule);border-radius:10px;overflow:hidden}
+.kpi{background:var(--bg);padding:14px 16px}
+.kpi b{display:block;font-size:clamp(24px,3vw,32px);font-weight:800;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--mute);font-size:14px}
+.fig{position:relative;min-height:300px;margin-top:28px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font-family:Figtree,system-ui,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:32px;align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font-weight:700;text-align:left;font-size:14px;color:var(--mute);padding:8px 8px;border-bottom:2px solid var(--ink)}
+td{padding:9px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+.n{text-align:right;white-space:nowrap}
+#days tbody tr{cursor:pointer}
+#days tbody tr:hover{background:var(--panel)}
+#days tbody tr.sel{background:color-mix(in srgb,var(--blue) 12%,var(--bg))}
+#days tbody tr:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;white-space:nowrap}
+.pill::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.src{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.jr{background:var(--panel);border-radius:12px;padding:20px}
+.jr h3{margin:0 0 4px;font-size:19px;font-weight:800}
+.jr .meta{color:var(--mute);font-size:14px;margin-bottom:12px}
+.jr tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
+.note{border-left:4px solid var(--c);padding:8px 12px;margin:10px 0 0;background:var(--bg);border-radius:0 6px 6px 0;font-size:15px}
+.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.cols3 h3{font-size:18px;margin:0 0 6px;font-weight:800;display:flex;gap:10px;align-items:center}
+.cols3 h3 i{width:14px;height:14px;border-radius:50%;border:4px solid var(--c);flex:none}
+ul{margin:0;padding-left:20px}li{margin:0 0 6px}
+.dark{background:light-dark(#111,#05070a);color:#eef1f5}
+.dark .lede,.dark .mute{color:#aab2c0}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:20px;border-top:6px solid var(--green)}
+.steps div{padding:16px 16px 0 0;position:relative}
+.steps div::before{content:"";position:absolute;top:-14px;left:0;width:22px;height:22px;border-radius:50%;background:#111;border:5px solid var(--green)}
+.steps b{display:block;font-size:17px;margin:8px 0 4px}
+.small{font-size:14px;color:var(--mute)}
+.dark .small{color:#aab2c0}
+@media(max-width:900px){.top,.grid2{grid-template-columns:minmax(0,1fr)}.cols3{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.hide-s{display:none}.steps{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1 id="title">A week of POS takings, turned into balanced Xero journals automatically</h1>
+      <p class="lede">Proof of concept for sending Oracle MICROS Simphony and Atlas end-of-day sales and payments into Xero. One draft journal is created per site per trading day, GST is calculated by Xero, and anything that doesn't add up is held back rather than posted.</p>
+      <p class="small">All figures on this page come from a simulated Simphony tenant and a sample Atlas export, not live data.</p>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="fig" id="fig"><svg id="map" role="img" aria-label="Data flow from Simphony and Atlas through validation to Xero"></svg></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+  <div>
+    <h2>Every site and day in the sample run</h2>
+    <p class="small">Select a row to see the journal that would be posted.</p>
+    <div class="scroll"><table id="days"><thead><tr><th>Date</th><th>Site</th><th class="n">Sales</th><th class="n hide-s">Paid</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="jr" id="jr" aria-live="polite"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Built to be trusted by the accounts team</h2>
+  <div class="cols3">
+    <div style="--c:var(--blue)"><h3><i></i>Nothing posts unless it balances</h3><p>Payments must equal sales less discounts plus service and tips. A few cents of difference go to a rounding account; anything over S$0.05 holds the day for review.</p></div>
+    <div style="--c:var(--red)"><h3><i></i>No guessing on new codes</h3><p>A tender, discount or category that isn't mapped to a Xero account stops that day and names the code, like the GrabFood tender in this sample.</p></div>
+    <div style="--c:var(--green)"><h3><i></i>Never posted twice</h3><p>Each site and day has a fixed key, checked locally and sent to Xero as an idempotency key. Journals arrive as drafts until the team is happy to auto-approve.</p></div>
+  </div>
+</div></section>
+
+<section class="band dark"><div class="wrap">
+  <h2>What we need from you to scope the full build</h2>
+  <p class="lede">The proof of concept makes the assumptions below. Your answers turn it into a fixed scope and quote.</p>
+  <div class="grid2" style="margin-top:20px">
+    <div><h3 style="margin:0 0 8px">Assumed so far</h3><ul id="assume"></ul></div>
+    <div><h3 style="margin:0 0 8px">Questions</h3><ul id="qs"></ul></div>
+  </div>
+  <div class="steps" id="steps"></div>
+  <p class="small" style="margin-top:20px">Timings are indicative and depend on API access being granted by Oracle and the answers above.</p>
+</div></section>
+
+<script>
+{
+const RUN = __DATA__;
+const ASSUME = ["Singapore, SGD, GST-registered at 9%, with a 10% service charge that GST applies to (++ pricing).","One summary journal per site per trading day, not per bill.","Simphony's Business Intelligence API can be enabled, with an API account created in EMC.","Atlas can at least export an end-of-day file; its API is unknown.","Xero account codes, the GST tax type and the Location tracking category are placeholders."];
+const QS = ["Which Xero organisation(s): one for all sites or one per company, and is each GST-registered?","How many sites run Simphony and how many Atlas? Which Atlas product and version?","Simphony version and hosting, and is the BI API licensed?","Daily journal, or a daily sales invoice with payments per tender for easier bank reconciliation?","Card acquirers, NETS and PayNow settlement timing; should MDR / card fees be split out?","Is service charge kept as income or shared with staff, and are tips taken on cards?","Delivery platforms (GrabFood, foodpanda), gift cards, deposits or house accounts in use?","Who approves journals, and who should be alerted when a day is held?"];
+const STEPS = [["Discovery","1 week","Answers, API access, Xero demo organisation, chart of accounts."],["Connect","1–2 weeks","Live Simphony and Atlas readers, mapping agreed with your accountant."],["Parallel run","2–4 weeks","Drafts posted alongside today's manual process, daily variance check."],["Go live","Ongoing","Nightly schedule, failure alerts, monitoring and handover."]];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N = v => Number(v);
+const gbp = v => 'S$' + N(v).toLocaleString('en-SG',{minimumFractionDigits:2,maximumFractionDigits:2});
+const gbp0 = v => 'S$' + Math.round(N(v)).toLocaleString('en-SG');
+const dd = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const ok = RUN.filter(r => r.status !== 'blocked'), held = RUN.filter(r => r.status === 'blocked');
+const sites = [...new Set(RUN.map(r => r.source + r.location_ref))].length;
+const sum = (rs,k) => rs.reduce((a,r) => a + N(r[k]), 0);
+const SRC = {simphony:'var(--blue)', atlas:'var(--amber)'};
+
+document.getElementById('kpis').innerHTML = [
+  [`${ok.length} of ${RUN.length}`,'site-days ready to post'],
+  [gbp0(sum(ok,'tenders')),'payments matched to sales'],
+  [String(ok.reduce((a,r)=>a+r.lines.length,0)),'journal lines generated'],
+  [String(held.length),'day held for review']
+].map(([b,s]) => `<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+
+const svg = document.getElementById('map'), fig = document.getElementById('fig');
+const counts = {simphony: RUN.filter(r=>r.source==='simphony'), atlas: RUN.filter(r=>r.source==='atlas')};
+const draw = () => {
+  const W = svg.clientWidth, H = svg.clientHeight, vert = W < 600;
+  fig.style.minHeight = vert ? '560px' : '300px';
+  const P = (a,b) => vert ? [b,a] : [a,b];
+  const L = vert ? H : W, C = vert ? W*0.55 : H*0.48, m = vert ? 40 : 30, d = vert ? 55 : 70;
+  const a0 = m, a1 = L*0.32, a2 = L*0.58, a3 = L - m - (vert ? 10 : 20);
+  const path = (pts) => 'M' + pts.map(p => P(p[0],p[1]).join(',')).join(' L');
+  const line = (pts,c,w) => `<path d="${path(pts)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const stn = (a,b,c,big) => { const [x,y] = P(a,b); return `<circle cx="${x}" cy="${y}" r="${big?13:10}" fill="var(--bg)" stroke="${c}" stroke-width="5"/>`; };
+  const lab = (a,b,t1,t2,side,anchorH) => {
+    const [x,y] = P(a,b);
+    if (vert && side===2) return `<text x="${x-40}" y="${y+38}" font-size="15" font-weight="800" fill="var(--ink)">${esc(t1)}</text><text x="${x-40}" y="${y+57}" font-size="14" fill="var(--mute)">${esc(t2)}</text>`;
+    if (side===2) side = 1;
+    if (vert) { const dx = side<0 ? -22 : 22, an = side<0 ? 'end' : 'start';
+      return `<text x="${x+dx}" y="${y-2}" text-anchor="${an}" font-size="15" font-weight="800" fill="var(--ink)">${esc(t1)}</text><text x="${x+dx}" y="${y+17}" text-anchor="${an}" font-size="14" fill="var(--mute)">${esc(t2)}</text>`; }
+    const an = anchorH || 'middle';
+    const y1 = side<0 ? y-40 : y+34;
+    return `<text x="${x}" y="${y1}" text-anchor="${an}" font-size="15" font-weight="800" fill="var(--ink)">${esc(t1)}</text><text x="${x}" y="${y1+18}" text-anchor="${an}" font-size="14" fill="var(--mute)">${esc(t2)}</text>`;
+  };
+  const sb = C - d, ab = C + d, hb = C + d*1.05, ha = a2 + (a3-a2)*0.5;
+  const n = rs => `${[...new Set(rs.map(r=>r.location))].length} site${[...new Set(rs.map(r=>r.location))].length>1?'s':''}, ${rs.length} days`;
+  svg.innerHTML =
+    line([[a0,sb],[a1-d,sb],[a1,C]],'var(--blue)',10) +
+    line([[a0,ab],[a1-d,ab],[a1,C]],'var(--amber)',10) +
+    line([[a1,C],[a3,C]],'var(--ink)',10) +
+    line([[a2,C],[a2+d*1.05,hb],[ha,hb]],'var(--red)',7) +
+    line([[a2+20,C],[a3,C]],'var(--green)',10) +
+    stn(a0,sb,'var(--blue)') + stn(a0,ab,'var(--amber)') + stn(a1,C,'var(--ink)') + stn(a2,C,'var(--ink)') + stn(ha,hb,'var(--red)') + stn(a3,C,'var(--green)',1) +
+    lab(a0,sb,'Simphony BI API',n(counts.simphony),-1,'start') +
+    lab(a0,ab,'Atlas export',n(counts.atlas),1,'start') +
+    lab(a1,C,'Normalise','one summary per site',vert?-1:1,vert?null:'start') +
+    lab(a2,C,'Map and validate','balance, codes, GST',-1) +
+    lab(ha,hb,'Held for review',`${held.length} day, reason logged`,2) +
+    lab(a3,C,'Xero',`${ok.length} draft journals`,-1,vert?null:'end');
+};
+const ro = new ResizeObserver(draw); ro.observe(svg);
+
+const tbody = document.querySelector('#days tbody');
+const status = r => r.status === 'blocked' ? ['Held','var(--red)'] : r.warnings.length ? ['Rounded','var(--amber)'] : ['Ready','var(--green)'];
+tbody.innerHTML = RUN.map((r,i) => { const [t,c] = status(r);
+  return `<tr tabindex="0" data-i="${i}"><td style="white-space:nowrap">${esc(dd(r.date))}</td><td style="white-space:nowrap"><span class="src" style="background:${SRC[r.source]}"></span>${esc(r.location)}</td><td class="n">${esc(gbp(r.gross_sales))}</td><td class="n hide-s">${esc(gbp(r.tenders))}</td><td><span class="pill" style="--c:${c}">${esc(t)}</span></td></tr>`; }).join('');
+
+const jr = document.getElementById('jr');
+const show = i => {
+  const r = RUN[i];
+  tbody.querySelectorAll('tr').forEach(tr => tr.classList.toggle('sel', +tr.dataset.i === i));
+  const rows = r.lines.map(l => { const a = N(l.amount);
+    return `<tr><td>${esc(l.account)}</td><td>${esc(l.description)}</td><td class="hide-s">${l.tax==='NONE'?'':'9%'}</td><td class="n">${a>0?esc(gbp(a)):''}</td><td class="n">${a<0?esc(gbp(-a)):''}</td></tr>`; }).join('');
+  const notes = r.errors.map(e => `<div class="note" style="--c:var(--red)"><b>Held:</b> ${esc(e)}</div>`).join('') +
+                r.warnings.map(w => `<div class="note" style="--c:var(--amber)">${esc(w)}</div>`).join('');
+  jr.innerHTML = `<h3>${esc(r.location)}, ${esc(dd(r.date))}</h3>
+    <div class="meta">${r.source==='simphony'?'Simphony':'Atlas'} · ${r.checks} bills · ${r.guests} covers · GST reported by POS ${esc(gbp(r.tax_collected))}</div>
+    ${r.status==='blocked' ? '<p>This day was not sent to Xero. The lines that could be mapped are shown so the team can see what is missing.</p>' : '<p class="small" style="margin-bottom:8px">Draft manual journal, amounts include GST, tagged Location: ' + esc(r.location) + '.</p>'}
+    <div class="scroll"><table><thead><tr><th>Acct</th><th>Line</th><th class="hide-s">GST</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td></td><td>Total</td><td class="hide-s"></td><td class="n">${esc(gbp(r.debits))}</td><td class="n">${esc(gbp(r.credits))}</td></tr></tfoot></table></div>${notes}`;
+};
+tbody.addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) show(+tr.dataset.i); });
+tbody.addEventListener('keydown', e => { if ((e.key==='Enter'||e.key===' ') && e.target.dataset.i) { e.preventDefault(); show(+e.target.dataset.i); } });
+show(RUN.length - 1);
+
+document.getElementById('assume').innerHTML = ASSUME.map(a => `<li>${esc(a)}</li>`).join('');
+document.getElementById('qs').innerHTML = QS.map(a => `<li>${esc(a)}</li>`).join('');
+document.getElementById('steps').innerHTML = STEPS.map(([t,w,s]) => `<div><b>${esc(t)}</b><span class="small">${esc(w)}</span><p class="mute" style="margin-top:6px;font-size:15px">${esc(s)}</p></div>`).join('');
+}
+</script>
+</body></html>

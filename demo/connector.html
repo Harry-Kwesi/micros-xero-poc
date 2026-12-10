@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>POS to Xero connector</title>
+<meta name="claude:search" content="A back-office dashboard for a point-of-sale to Xero integration: pick a business day, see each outlet's sales and payments pulled from the POS, the balanced Xero journal built from them, anything held back and why, and post each day to Xero.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE back-office tool for the accounts team; calm and exact
+   IDEA the night-audit desk: one business day, one card per outlet, one journal at a time
+   PICTURE the selected outlet's journal, with its checks and the Post action beside it
+   COLOUR same night terminal as the till: #0f1317, panels #182027, blue ready, green posted, red held
+   TYPE Figtree 800 + Figtree
+   LAYOUT bar with source and date; outlet cards; journal left, status right; stacks on phones */
+:root{color-scheme:dark;--bg:#0f1317;--p:#182027;--p2:#212b34;--rule:#2c3742;--ink:#eef2f5;--mute:#9aa7b4;--blue:#4d86ff;--go:#1fbf6a;--bad:#ff4d4d;--amb:#ffb400}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{border:0;border-radius:10px;min-height:44px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{opacity:.35;cursor:not-allowed}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding:12px max(2vw,14px);background:#0a0d10;border-bottom:1px solid var(--rule)}
+.brand{font-weight:800;font-size:19px;margin-right:auto}
+.brand small{display:block;font-weight:500;font-size:13px;color:var(--mute)}
+.date{display:flex;gap:6px;align-items:center}
+.date button{background:var(--p);width:44px;font-weight:800}
+input[type=date]{background:var(--p);border:1px solid var(--rule);border-radius:10px;padding:8px 10px;min-height:44px;font-size:16px}
+.mode{font-size:13px;color:var(--mute);max-width:260px}.mode b{color:var(--ink)}
+main{padding:16px max(2vw,14px) 28px;max-width:1440px;margin:0 auto}
+h1{font-size:clamp(26px,3vw,34px);line-height:1.1;letter-spacing:-.02em;margin:4px 0 6px}
+.lede{color:var(--mute);margin:0 0 16px;max-width:75ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--p);border-radius:12px;padding:14px;text-align:left;border:2px solid transparent}
+.card.on{border-color:var(--blue)}
+.card b{display:block;font-size:17px}
+.card .fig{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:14px;margin-top:4px}
+.card .fig span{white-space:nowrap}
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;margin-top:8px}
+.st::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr);gap:16px;align-items:start}
+.panel{background:var(--p);border-radius:12px;padding:16px}
+.panel h2{font-size:18px;margin:0 0 4px}
+.meta{color:var(--mute);font-size:14px;margin:0 0 10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:700;padding:6px;border-bottom:2px solid var(--rule)}
+td{padding:8px 6px;border-bottom:1px solid var(--rule)}
+.n{text-align:right;white-space:nowrap}
+tfoot td{font-weight:800;border:0;border-top:2px solid var(--rule)}
+.big{font-size:26px;font-weight:800;line-height:1.15;margin:6px 0 10px}
+.chk{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.chk i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13px;color:#06110a;background:var(--c)}
+.fix{background:color-mix(in srgb,var(--bad) 14%,var(--p2));border-radius:10px;padding:12px;margin:10px 0}
+.fix .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+select{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;min-height:44px;font-size:16px;max-width:100%}
+.btn{background:var(--p2);padding:0 16px;font-weight:700}
+.go{background:var(--go);color:#04140b;width:100%;margin-top:12px}
+.log{font-size:14px;color:var(--mute);margin-top:10px;overflow-wrap:anywhere}
+details{margin-top:16px}summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
+pre{background:#0a0d10;border-radius:10px;padding:12px;overflow:auto;max-height:360px;font-size:13px}
+.empty{color:var(--mute);padding:30px 0;text-align:center}
+.err{background:color-mix(in srgb,var(--bad) 18%,var(--p));border-radius:12px;padding:16px;margin-bottom:16px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#fff;color:#0b0f12;padding:12px 18px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100% - 32px)}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.hs{display:none}}
+</style></head><body>
+<header class="bar">
+  <div class="brand">POS to Xero connector<small id="src">Reading the POS…</small></div>
+  <div class="date"><button id="prev" aria-label="Previous day">‹</button><input type="date" id="day" aria-label="Business day"><button id="next" aria-label="Next day">›</button></div>
+  <div class="mode" id="mode"></div>
+</header>
+<main>
+  <h1 id="title">Business day</h1>
+  <p class="lede">Each outlet's end-of-day totals are read from the POS, turned into one balanced journal, and posted to Xero as a draft. Anything that doesn't map or doesn't balance is held here instead.</p>
+  <div id="err"></div>
+  <div class="cards" id="cards"></div>
+  <div id="detail"></div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = v => { const n = Number(v); return (n < 0 ? '-' : '') + 'S$' + Math.abs(n).toLocaleString('en-SG',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const shift = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+const nice = s => new Date(s + 'T12:00:00').toLocaleDateString('en-SG',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const ACCOUNTS = [['091','Cash Clearing'],['092','Card Clearing - Visa/MC'],['093','Card Clearing - Amex'],['094','NETS Clearing'],['095','PayNow Clearing'],['096','GrabFood Clearing'],['097','GrabPay Clearing'],['826','Gift Card Liability']];
+let DATA = null, sel = null, busy = false;
+let toastT;
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
+
+const statusOf = o => o.live_posted ? ['Posted to Xero','var(--go)'] : o.posted ? ['Posted (dry run)','var(--go)']
+  : o.errors.length ? ['Held','var(--bad)'] : o.summary.bills ? ['Ready to post','var(--blue)'] : ['No sales','var(--mute)'];
+
+const load = async () => {
+  const date = $('day').value;
+  $('title').textContent = nice(date);
+  try {
+    const r = await fetch(`api/or/day?date=${encodeURIComponent(date)}`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    DATA = j; $('err').innerHTML = '';
+    if (!sel || !DATA.outlets.some(o => o.location.id === sel)) sel = DATA.outlets[0]?.location.id;
+  } catch (e) { DATA = null; $('err').innerHTML = `<div class="err"><b>Can't read the POS.</b> ${esc(e.message)}</div>`; }
+  render();
+};
+
+const render = () => {
+  $('src').textContent = DATA ? `Source: OrderRestro at ${DATA.source}` : 'Source: not connected';
+  $('mode').innerHTML = DATA ? `Xero: <b>${DATA.live ? 'live, posting drafts to the demo company' : 'dry run, nothing is sent'}</b>` : '';
+  if (!DATA) { $('cards').innerHTML = ''; $('detail').innerHTML = ''; return; }
+  $('cards').innerHTML = DATA.outlets.map(o => { const [t,c] = statusOf(o);
+    return `<button class="card ${o.location.id===sel?'on':''}" data-o="${esc(o.location.id)}"><b>${esc(o.location.name)}</b>
+      <div class="fig"><span>${o.summary.bills} bills</span><span>${fmt(o.summary.takings)} taken</span></div>
+      <span class="st" style="--c:${c}">${t}</span></button>`; }).join('') || '<div class="empty">No outlets on this API key.</div>';
+  const o = DATA.outlets.find(x => x.location.id === sel);
+  if (!o) { $('detail').innerHTML = ''; return; }
+  const [stT, stC] = statusOf(o);
+  const rows = o.lines.map(l => { const a = Number(l.amount);
+    return `<tr><td>${esc(l.account)}</td><td>${esc(l.description)}</td><td class="hs">${l.tax==='NONE'?'':'9%'}</td><td class="n">${a>0?fmt(a):''}</td><td class="n">${a<0?fmt(-a):''}</td></tr>`; }).join('');
+  const unmapped = o.errors.map(e => (e.match(/\(((?:PAY|CAT|DIS|SVC):[^)]+)\)/) || [])[1]).filter(Boolean);
+  const fixes = unmapped.filter(k => k.startsWith('PAY:')).map(k => `<div class="fix"><b>${esc(k.slice(4))}</b> payments have no Xero account yet.
+      <div class="row"><select id="fx-${esc(k)}" aria-label="Xero account for ${esc(k)}">${ACCOUNTS.map(([a,l]) => `<option value="${a}|${esc(l)}" ${k==='PAY:OTHER'&&a==='096'?'selected':''}>${a} · ${esc(l)}</option>`).join('')}</select>
+      <button class="btn" data-map="${esc(k)}">Map</button></div></div>`).join('');
+  const otherErr = o.errors.filter(e => !/\((PAY):/.test(e)).map(e => `<div class="fix">${esc(e)}</div>`).join('');
+  const balanced = o.lines.length && o.debits === o.credits;
+  const tick = (ok, t) => `<div class="chk"><i style="--c:${ok?'var(--go)':'var(--bad)'}">${ok?'✓':'!'}</i><span>${t}</span></div>`;
+  const posted = o.posted;
+  const res = posted ? (posted.ManualJournalID ? `Created in Xero as ${esc(posted.Status)}, ManualJournalID ${esc(posted.ManualJournalID)}` : `Dry run: payload saved as out/payloads/${esc(o.key)}.json`) : '';
+  $('detail').innerHTML = `<div class="grid">
+    <div class="panel"><h2>Manual journal · ${esc(o.location.name)}</h2>
+      <p class="meta">${o.summary.bills} bills · ${o.summary.guests} covers · GST reported by POS ${fmt(o.summary.tax)} · amounts include GST · tracking Location: ${esc(o.location.name)}</p>
+      <div class="scroll"><table><thead><tr><th>Acct</th><th>Line</th><th class="hs">GST</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5" class="empty">No paid bills on this day.</td></tr>'}</tbody>
+      <tfoot><tr><td></td><td>Total</td><td class="hs"></td><td class="n">${fmt(o.debits)}</td><td class="n">${fmt(o.credits)}</td></tr></tfoot></table></div>
+      <details><summary>What the POS sent (OrderRestro daily totals)</summary><pre>${esc(JSON.stringify(o.feed, null, 2))}</pre></details>
+    </div>
+    <div class="panel"><span class="st" style="--c:${stC}">${stT}</span>
+      <div class="big">${posted ? 'Sent to Xero' : o.errors.length ? 'Held back from Xero' : o.summary.bills ? `${fmt(o.debits)} ready to post` : 'Nothing to post'}</div>
+      ${tick(balanced, balanced ? 'Debits equal credits' : 'Journal does not balance yet')}
+      ${tick(!unmapped.length, unmapped.length ? 'Some POS codes have no Xero account' : 'Every POS code maps to a Xero account')}
+      ${tick(o.feed.check.difference === '0.00', `POS payments ${fmt(o.feed.check.receivedPayments)} match sales ${fmt(o.feed.check.expectedPayments)}`)}
+      ${tick(true, `Key ${esc(o.key)} stops double posting`)}
+      ${o.warnings.map(w => `<div class="log">${esc(w)}</div>`).join('')}
+      ${o.changed_since_post ? `<div class="fix">Sales were added after this day was posted. The journal in Xero shows ${fmt(posted.debits)}; the POS now shows ${fmt(o.debits)}. Post an adjustment, or reopen the day in Xero.</div>` : ''}
+      ${posted ? `<div class="log">${res}</div>` : fixes + otherErr + `<button class="btn go" data-post ${o.errors.length || !o.summary.bills || busy ? 'disabled' : ''}>Post ${esc(o.location.name)} to Xero</button>`}
+    </div></div>`;
+};
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.o) { sel = b.dataset.o; render(); }
+  else if (b.id === 'prev' || b.id === 'next') { $('day').value = shift($('day').value, b.id === 'prev' ? -1 : 1); load(); }
+  else if (b.dataset.map) { const [account, label] = $('fx-' + b.dataset.map).value.split('|');
+    const r = await fetch('api/or/map', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key: b.dataset.map, account, label})});
+    toast(r.ok ? `${b.dataset.map.slice(4)} mapped to ${account}` : 'Could not save the mapping'); load(); }
+  else if ('post' in b.dataset) {
+    busy = true; render();
+    try { const r = await fetch('api/or/post', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({branchId: sel, date: $('day').value})});
+      const j = await r.json();
+      toast(j.status === 'posted' ? 'Posted to Xero as a draft' : j.status === 'dry_run' ? 'Dry run: journal saved, not sent' : j.status === 'already_posted' ? 'Already posted earlier' : 'Not posted: ' + (j.error || (j.errors || []).join('; ')));
+    } catch (err) { toast('Could not reach the connector'); }
+    busy = false; load(); }
+});
+$('day').addEventListener('change', load);
+$('day').value = iso(new Date());
+load();
+}
+</script>
+</body></html>

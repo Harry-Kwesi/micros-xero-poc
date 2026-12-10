@@ -1,0 +1,85 @@
+{
+    "source": "orderrestro",
+    "branch": {
+        "id": "cmxhop6kc00017dam9a62v094",
+        "name": "Holland Village"
+    },
+    "businessDate": "2026-12-10",
+    "currency": "SGD",
+    "timezone": "Asia/Singapore",
+    "pricesIncludeTax": true,
+    "taxLabel": "GST",
+    "bills": 14,
+    "guests": 28,
+    "sales": [
+        {
+            "code": "cmxhop6x8003h7d8cj4289gu3",
+            "name": "Food",
+            "amount": "224.54",
+            "count": 11
+        },
+        {
+            "code": "cmxhop6zb003x7d8czyec2mkn",
+            "name": "Soft Drinks",
+            "amount": "34.88",
+            "count": 5
+        },
+        {
+            "code": "cmxhop70q00477d8ck8xpof66",
+            "name": "Alcohol",
+            "amount": "174.40",
+            "count": 9
+        }
+    ],
+    "discounts": [
+        {
+            "code": "MANUAL",
+            "name": "Bill discounts",
+            "amount": "3.49",
+            "count": 1
+        }
+    ],
+    "serviceCharge": "43.04",
+    "tips": "0.00",
+    "deliveryFees": "0.00",
+    "taxCollected": "35.53",
+    "payments": [
+        {
+            "code": "CARD",
+            "name": "CARD",
+            "amount": "164.26",
+            "count": 5
+        },
+        {
+            "code": "CASH",
+            "name": "CASH",
+            "amount": "58.51",
+            "count": 2
+        },
+        {
+            "code": "OTHER",
+            "name": "OTHER",
+            "amount": "14.39",
+            "count": 1
+        },
+        {
+            "code": "UPI",
+            "name": "UPI",
+            "amount": "76.74",
+            "count": 2
+        },
+        {
+            "code": "WALLET",
+            "name": "WALLET",
+            "amount": "159.47",
+            "count": 4
+        }
+    ],
+    "refunds": [],
+    "cashVariance": null,
+    "check": {
+        "expectedPayments": "473.37",
+        "receivedPayments": "473.37",
+        "difference": "0.00"
+    }
+}

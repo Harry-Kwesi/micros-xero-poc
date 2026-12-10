@@ -1,0 +1,194 @@
+{
+  "_comment": "POS code -> Xero account mapping. Account codes are placeholders; confirm against the customer's chart of accounts. Replace SR_9_PLACEHOLDER with the TaxType Xero returns for the 9% standard-rated supplies rate in their organisation (GET /TaxRates).",
+  "tax": {
+    "name": "GST",
+    "rate": "0.09"
+  },
+  "posting": {
+    "mode": "manual_journal",
+    "status": "DRAFT",
+    "line_amount_types": "Inclusive",
+    "tracking_category": "Location",
+    "rounding_tolerance": "0.05",
+    "rounding_account": "860",
+    "narration": "POS daily sales - {location} - {date}"
+  },
+  "locations": {
+    "simphony:1001": {
+      "tracking_option": "Tanjong Pagar"
+    },
+    "simphony:1002": {
+      "tracking_option": "Holland Village"
+    },
+    "atlas:A-01": {
+      "tracking_option": "Robertson Quay"
+    },
+    "orderrestro:Tanjong Pagar": {
+      "tracking_option": "Tanjong Pagar"
+    },
+    "orderrestro:Holland Village": {
+      "tracking_option": "Holland Village"
+    }
+  },
+  "sales": {
+    "MG:1": {
+      "account": "200",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Food"
+    },
+    "MG:2": {
+      "account": "201",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Soft Drinks"
+    },
+    "MG:3": {
+      "account": "202",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Alcohol"
+    },
+    "SAL:FOOD": {
+      "account": "200",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Food"
+    },
+    "SAL:BEV": {
+      "account": "201",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Soft Drinks"
+    },
+    "SAL:ALC": {
+      "account": "202",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Alcohol"
+    },
+    "CAT:Food": {
+      "account": "200",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Food"
+    },
+    "CAT:Soft Drinks": {
+      "account": "201",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Soft Drinks"
+    },
+    "CAT:Alcohol": {
+      "account": "202",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales - Alcohol"
+    }
+  },
+  "discounts": {
+    "*": {
+      "account": "205",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Discounts & Comps"
+    }
+  },
+  "service_charges": {
+    "*": {
+      "account": "210",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Service Charge Income"
+    },
+    "SVC:SERVICE": {
+      "account": "210",
+      "tax_type": "NONE",
+      "label": "Service Charge Income",
+      "_note": "OrderRestro does not charge GST on service charge, so none is extracted here. In Singapore it is normally GST-able; MICROS will report it that way."
+    },
+    "SVC:DELIVERY": {
+      "account": "215",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Delivery Income"
+    }
+  },
+  "tips": {
+    "*": {
+      "account": "825",
+      "tax_type": "NONE",
+      "label": "Tips Payable to Staff"
+    }
+  },
+  "tenders": {
+    "TMED:10": {
+      "account": "091",
+      "label": "Cash Clearing"
+    },
+    "TMED:20": {
+      "account": "092",
+      "label": "Card Clearing - Visa/MC"
+    },
+    "TMED:30": {
+      "account": "093",
+      "label": "Card Clearing - Amex"
+    },
+    "TMED:40": {
+      "account": "826",
+      "label": "Gift Card Liability"
+    },
+    "TMED:50": {
+      "account": "094",
+      "label": "NETS Clearing"
+    },
+    "TMED:60": {
+      "account": "095",
+      "label": "PayNow Clearing"
+    },
+    "TEN:CASH": {
+      "account": "091",
+      "label": "Cash Clearing"
+    },
+    "TEN:CARD": {
+      "account": "092",
+      "label": "Card Clearing - Visa/MC"
+    },
+    "TEN:AMEX": {
+      "account": "093",
+      "label": "Card Clearing - Amex"
+    },
+    "TEN:NETS": {
+      "account": "094",
+      "label": "NETS Clearing"
+    },
+    "TEN:PAYNOW": {
+      "account": "095",
+      "label": "PayNow Clearing"
+    },
+    "PAY:CASH": {
+      "account": "091",
+      "label": "Cash Clearing"
+    },
+    "PAY:CARD": {
+      "account": "092",
+      "label": "Card Clearing - Visa/MC"
+    },
+    "PAY:UPI": {
+      "account": "095",
+      "label": "PayNow Clearing"
+    },
+    "PAY:WALLET": {
+      "account": "097",
+      "label": "GrabPay Clearing"
+    },
+    "PAY:GIFT_CARD": {
+      "account": "826",
+      "label": "Gift Card Liability"
+    }
+  },
+  "cash_over_short": {
+    "account": "861",
+    "label": "Cash Over/Short",
+    "cash_tender": [
+      "TMED:10",
+      "TEN:CASH",
+      "PAY:CASH"
+    ]
+  },
+  "refunds": {
+    "*": {
+      "account": "206",
+      "tax_type": "SR_9_PLACEHOLDER",
+      "label": "Sales Returns"
+    }
+  }
+}
