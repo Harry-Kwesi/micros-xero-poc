@@ -49,6 +49,13 @@ if [ "${FREE_GB:-0}" -lt 12 ]; then
   exit 1
 fi
 
+MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+if [ "${MEM_MB:-0}" -lt 3000 ]; then
+  echo "This server has ${MEM_MB} MB of memory; building the till needs about 4 GB."
+  echo "Stop the instance, change its type to t3.medium (Actions > Instance settings > Change instance type), start it and run this again."
+  exit 1
+fi
+
 # ---- Packages ---------------------------------------------------------------
 export DEBIAN_FRONTEND=noninteractive
 # Mirrors sometimes answer 503 for a moment; retry instead of giving up.
