@@ -13,6 +13,7 @@ import argparse
 import copy
 import json
 import os
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -181,8 +182,11 @@ def make_handler(xero: XeroClient, state: State, orderrestro: OrderRestroClient 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="POS simulator + Xero integration server")
-    p.add_argument("--port", type=int, default=8000)
-    p.add_argument("--live", action="store_true", help="post to Xero (needs XERO_CLIENT_ID/SECRET)")
+    p.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")))
+    p.add_argument("--host", default=os.getenv("HOST", "127.0.0.1"),
+                   help="address to listen on (0.0.0.0 inside Docker)")
+    p.add_argument("--live", action="store_true", default=os.getenv("XERO_LIVE") == "1",
+                   help="post to Xero (needs XERO_CLIENT_ID/SECRET); or set XERO_LIVE=1")
     args = p.parse_args(argv)
     xero = XeroClient(dry_run=not args.live)
     if args.live and not (xero.client_id and xero.client_secret):
@@ -192,13 +196,14 @@ def main(argv=None):
     orderrestro = None
     if os.getenv("ORDERRESTRO_API_KEY"):
         orderrestro = OrderRestroClient()
-    srv = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(xero, state, orderrestro))
+    srv = ThreadingHTTPServer((args.host, args.port), make_handler(xero, state, orderrestro))
     print(f"Xero: {'LIVE' if args.live else 'dry run'}")
     print(f"  POS simulator:        http://localhost:{args.port}/")
     if orderrestro:
         print(f"  OrderRestro connector: http://localhost:{args.port}/connector  (reading {orderrestro.base})")
     else:
         print("  OrderRestro connector: off (set ORDERRESTRO_URL and ORDERRESTRO_API_KEY to turn it on)")
+    sys.stdout.flush()
     srv.serve_forever()
 
 

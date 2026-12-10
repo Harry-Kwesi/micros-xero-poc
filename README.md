@@ -32,6 +32,10 @@ outlet's journal, map anything held (the sample has a GrabFood order paid as
 `OTHER`), and post. Mappings made on the dashboard are saved to
 `out/overrides.json`.
 
+## Hosting it on AWS
+
+[`deploy/aws/`](deploy/aws/README.md) sets up one EC2 server in Singapore with both the till and the connector on HTTPS. You paste one script into the launch form.
+
 ## POS simulator (the easiest way to see it)
 
 A web till that stands in for the outlets' POS: ring up orders, take payment
