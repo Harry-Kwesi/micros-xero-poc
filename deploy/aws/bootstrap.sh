@@ -126,7 +126,12 @@ chmod 600 "$POC/orderrestro/.env"
 cd "$POC/orderrestro"
 # Not the "updater" service: its "Update now" would swap this build for the
 # upstream image, which does not have the accounting feed.
-docker compose up -d --build postgres backend web
+# Build one image at a time (both at once overloads a small server and pnpm
+# times out), and retry a failed build once: most failures are network blips.
+for svc in backend web; do
+  docker compose build "$svc" || { echo "Build of $svc failed; retrying once"; sleep 20; docker compose build "$svc"; }
+done
+docker compose up -d postgres backend web
 
 echo "Waiting for OrderRestro..."
 for i in $(seq 1 90); do
