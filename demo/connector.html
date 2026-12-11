@@ -92,7 +92,7 @@ const fmt = v => { const n = Number(v); return (n < 0 ? '-' : '') + 'S$' + Math.
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const shift = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
 const nice = s => new Date(s + 'T12:00:00').toLocaleDateString('en-SG',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-const ACCOUNTS = [['091','Cash Clearing'],['092','Card Clearing - Visa/MC'],['093','Card Clearing - Amex'],['094','NETS Clearing'],['095','PayNow Clearing'],['096','GrabFood Clearing'],['097','GrabPay Clearing'],['826','Gift Card Liability']];
+const ACCOUNTS = [['091','Cash Clearing'],['092','Card Clearing - Visa/MC'],['093','Card Clearing - Amex'],['094','NETS Clearing'],['095','PayNow Clearing'],['096','GrabFood Clearing'],['097','GrabPay Clearing'],['828','Gift Card Liability']];
 let DATA = null, sel = null, busy = false;
 let toastT;
 const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
