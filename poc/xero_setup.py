@@ -65,13 +65,13 @@ def outlet_names(cfg: dict) -> list[str]:
                    if isinstance(loc, dict) and loc.get("tracking_option")})
 
 
-def main(argv=None) -> int:
+def main(argv=None, xero: XeroClient | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--create", action="store_true", help="add missing accounts and tracking options")
     args = p.parse_args(argv)
 
-    xero = XeroClient()
-    if xero.dry_run:
+    xero = xero or XeroClient()
+    if not (xero.client_id and xero.client_secret):
         print("XERO_CLIENT_ID / XERO_CLIENT_SECRET are not set (see /etc/micros-xero-poc.env).")
         return 2
     cfg, problems = load_cfg(), 0

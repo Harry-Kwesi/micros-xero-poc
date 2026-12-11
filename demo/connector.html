@@ -54,6 +54,10 @@ tfoot td{font-weight:800;border:0;border-top:2px solid var(--rule)}
 .fix .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 select{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;min-height:44px;font-size:16px;max-width:100%}
 .btn{background:var(--p2);padding:0 16px;font-weight:700}
+a.btn{display:inline-flex;align-items:center;min-height:44px;border-radius:10px;color:var(--ink);text-decoration:none}
+.xero{background:var(--p);border-radius:12px;padding:14px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.xero p{margin:0;flex:1 1 280px}.xero .conn{background:#13b5ea;color:#03141b}
+.xero pre{flex:1 1 100%;margin:4px 0 0;white-space:pre-wrap}
 .go{background:var(--go);color:#04140b;width:100%;margin-top:12px}
 .log{font-size:14px;color:var(--mute);margin-top:10px;overflow-wrap:anywhere}
 details{margin-top:16px}summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
@@ -75,6 +79,7 @@ pre{background:#0a0d10;border-radius:10px;padding:12px;overflow:auto;max-height:
   <h1 id="title">Business day</h1>
   <p class="lede">Each outlet's end-of-day totals are read from the POS, turned into one balanced journal, and posted to Xero as a draft. Anything that doesn't map or doesn't balance is held here instead.</p>
   <div id="err"></div>
+  <div id="xero"></div>
   <div class="cards" id="cards"></div>
   <div id="detail"></div>
 </main>
@@ -95,8 +100,10 @@ const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('o
 const statusOf = o => o.live_posted ? ['Posted to Xero','var(--go)'] : o.posted ? ['Posted (dry run)','var(--go)']
   : o.errors.length ? ['Held','var(--bad)'] : o.summary.bills ? ['Ready to post','var(--blue)'] : ['No sales','var(--mute)'];
 
+let XS = null;   // Xero connection status, fetched on its own so it shows even if the POS can't be read
 const load = async () => {
   const date = $('day').value;
+  try { XS = await (await fetch('api/xero/status')).json(); } catch (e) { XS = null; }
   $('title').textContent = nice(date);
   try {
     const r = await fetch(`api/or/day?date=${encodeURIComponent(date)}`);
@@ -110,7 +117,11 @@ const load = async () => {
 
 const render = () => {
   $('src').textContent = DATA ? `Source: OrderRestro at ${DATA.source}` : 'Source: not connected';
-  $('mode').innerHTML = DATA ? `Xero: <b>${DATA.live ? 'live, posting drafts to the demo company' : 'dry run, nothing is sent'}</b>` : '';
+  const X = XS;
+  $('mode').innerHTML = !X ? '' : !X.live ? 'Xero: <b>dry run, nothing is sent</b>'
+    : X && X.organisation ? `Xero: <b>live, drafts to ${esc(X.organisation)}</b>`
+    : X && X.connected ? 'Xero: <b>live, posting drafts</b>' : 'Xero: <b>live, not connected yet</b>';
+  renderXero();
   if (!DATA) { $('cards').innerHTML = ''; $('detail').innerHTML = ''; return; }
   $('cards').innerHTML = DATA.outlets.map(o => { const [t,c] = statusOf(o);
     return `<button class="card ${o.location.id===sel?'on':''}" data-o="${esc(o.location.id)}"><b>${esc(o.location.name)}</b>
@@ -150,8 +161,33 @@ const render = () => {
     </div></div>`;
 };
 
+// Xero connection panel: Connect button (OAuth), setup check, last setup report.
+let SETUP = null, XERR = '';
+const renderXero = () => {
+  const X = XS, el = $('xero');
+  if (!X || !X.configured) { el.innerHTML = ''; return; }
+  const errBox = XERR ? `<div class="err"><b>Xero sign-in didn't finish.</b> ${esc(XERR)}</div>` : '';
+  const report = SETUP ? `<pre>${esc(SETUP.report)}</pre>` +
+    (SETUP.ok ? '' : '<button class="btn" data-setup="1">Create missing accounts and tracking</button>') : '';
+  if (X.auth === 'oauth' && !X.connected) {
+    el.innerHTML = errBox + `<div class="xero"><p><b>Connect to Xero.</b> Sign in once and pick the organisation (the Demo Company for testing). The connector stays connected after that.</p>
+      <a class="btn conn" href="xero/connect">Connect to Xero</a></div>`;
+    return;
+  }
+  el.innerHTML = errBox + `<div class="xero"><p>${X.organisation ? `Connected to <b>${esc(X.organisation)}</b>.` : 'Xero keys are set.'}
+      Check that it has the tax rate, accounts and tracking this connector posts to.</p>
+    <button class="btn" data-setup="0">Check Xero setup</button>
+    ${X.auth === 'oauth' ? '<button class="btn" data-disconnect>Disconnect</button>' : ''}${report}</div>`;
+};
+
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.setup !== undefined) {
+    b.disabled = true; b.textContent = 'Checking Xero...';
+    try { const r = await fetch('api/xero/setup' + (b.dataset.setup === '1' ? '?create=1' : ''), {method:'POST'}); SETUP = await r.json(); }
+    catch (err) { SETUP = {ok:false, report:'Could not reach the connector.'}; }
+    renderXero(); return; }
+  if ('disconnect' in b.dataset) { await fetch('api/xero/disconnect', {method:'POST'}); SETUP = null; toast('Disconnected from Xero'); load(); return; }
   if (b.dataset.o) { sel = b.dataset.o; render(); }
   else if (b.id === 'prev' || b.id === 'next') { $('day').value = shift($('day').value, b.id === 'prev' ? -1 : 1); load(); }
   else if (b.dataset.map) { const [account, label] = $('fx-' + b.dataset.map).value.split('|');
@@ -167,6 +203,10 @@ document.addEventListener('click', async e => {
 });
 $('day').addEventListener('change', load);
 $('day').value = iso(new Date());
+{ const q = new URLSearchParams(location.search).get('xero');   // back from Xero's sign-in
+  if (q) { history.replaceState(null, '', location.pathname);
+    if (q === 'connected') toast('Connected to Xero');
+    else XERR = q; } }
 load();
 }
 </script>

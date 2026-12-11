@@ -10,6 +10,10 @@ through the same adapters, mapping and Xero client as the command-line POC.
 from __future__ import annotations
 
 import argparse
+import io
+import secrets
+from contextlib import redirect_stdout
+from urllib.parse import quote
 import copy
 import json
 import os
@@ -127,6 +131,14 @@ def handle_post(body: dict, xero: XeroClient, state: State) -> tuple[int, dict]:
     return 200, post_journal(r, xero, state)
 
 
+def xero_status(xero: XeroClient) -> dict:
+    conn = xero.connection() if xero.oauth else None
+    return {"live": not xero.dry_run, "auth": "oauth" if xero.oauth else "client_credentials",
+            "configured": bool(xero.client_id and xero.client_secret),
+            "connected": bool(conn) if xero.oauth else bool(xero.client_id and xero.client_secret),
+            "organisation": conn["tenant_name"] if conn else None}
+
+
 def make_handler(xero: XeroClient, state: State, orderrestro: OrderRestroClient | None = None):
     class H(BaseHTTPRequestHandler):
         def _send(self, code, data: bytes, ctype="application/json"):
@@ -136,7 +148,36 @@ def make_handler(xero: XeroClient, state: State, orderrestro: OrderRestroClient 
             self.end_headers()
             self.wfile.write(data)
 
+        def _redirect(self, where: str):
+            self.send_response(302)
+            self.send_header("Location", where)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def do_GET(self):
+            from urllib.parse import parse_qs, urlparse
+            path, query = urlparse(self.path).path, parse_qs(urlparse(self.path).query)
+            if path == "/xero/connect":
+                if not (xero.oauth and xero.client_id):
+                    return self._send(400, b"Set XERO_CLIENT_ID, XERO_CLIENT_SECRET and XERO_REDIRECT_URI first.",
+                                      "text/plain")
+                state.data["_oauth_state"] = secrets.token_urlsafe(24)
+                return self._redirect(xero.authorize_url(state.data["_oauth_state"]))
+            if path == "/xero/callback":
+                if "error" in query:
+                    return self._redirect("/connector?xero=" + quote(query["error"][0]))
+                expected = state.data.pop("_oauth_state", None)
+                if not expected or (query.get("state") or [""])[0] != expected:
+                    return self._send(400, b"This Xero sign-in link expired. Go back and click Connect to Xero again.",
+                                      "text/plain")
+                try:
+                    org = xero.finish_connect((query.get("code") or [""])[0])
+                    print(f"Connected to Xero: {org['tenant_name']}")
+                    return self._redirect("/connector?xero=connected")
+                except Exception as e:
+                    return self._redirect("/connector?xero=" + quote(f"{type(e).__name__}: {e}"[:200]))
+            if path == "/api/xero/status":
+                return self._send(200, json.dumps(xero_status(xero)).encode())
             if self.path in ("/", "/index.html"):
                 self._send(200, render_pos(), "text/html; charset=utf-8")
             elif self.path == "/api/health":
@@ -149,7 +190,7 @@ def make_handler(xero: XeroClient, state: State, orderrestro: OrderRestroClient 
                 if not orderrestro:
                     return self._send(503, b'{"error":"OrderRestro is not configured: set ORDERRESTRO_API_KEY"}')
                 try:
-                    data = {"live": not xero.dry_run, "source": orderrestro.base, "date": date,
+                    data = {"live": not xero.dry_run, "xero": xero_status(xero), "source": orderrestro.base, "date": date,
                             "outlets": orderrestro_day(orderrestro, date, state)}
                     self._send(200, json.dumps(data).encode())
                 except Exception as e:
@@ -158,6 +199,20 @@ def make_handler(xero: XeroClient, state: State, orderrestro: OrderRestroClient 
                 self._send(404, b'{"error":"not found"}')
 
         def do_POST(self):
+            if self.path == "/api/xero/disconnect":
+                xero.disconnect()
+                return self._send(200, json.dumps(xero_status(xero)).encode())
+            if self.path.startswith("/api/xero/setup"):
+                # The same check as `python3 -m poc.xero_setup`, run from the dashboard.
+                from . import xero_setup   # imported here: it imports load_cfg from this module
+                buf = io.StringIO()
+                try:
+                    with redirect_stdout(buf):
+                        code = xero_setup.main(["--create"] if "create=1" in self.path else [], xero=xero)
+                except Exception as e:
+                    code = 1
+                    buf.write(f"\n{type(e).__name__}: {e}")
+                return self._send(200, json.dumps({"ok": code == 0, "report": buf.getvalue()}).encode())
             if self.path not in ("/api/post", "/api/or/post", "/api/or/map"):
                 return self._send(404, b'{"error":"not found"}')
             try:

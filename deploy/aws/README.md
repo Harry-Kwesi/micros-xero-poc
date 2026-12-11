@@ -45,38 +45,32 @@ Both get free HTTPS certificates automatically. You don't need a domain, althoug
 
 Use Xero's free **Demo Company** for the demo.
 
-1. Go to developer.xero.com, then **My Apps → New app → Custom connection**. Choose the scopes `accounting.transactions` and `accounting.settings`, and authorise it against the Demo Company.
-2. On the server, put the app's Client ID and Client Secret in the settings file:
+1. At developer.xero.com, create a new app: **Single organisation**, then **Web apps, portals or online dashboards** (Standard OAuth 2.0, free plan). Set the redirect URL to `https://xero-<ip>.sslip.io/xero/callback`. Copy the Client ID, then click **Generate a secret** and copy it.
+2. In the Demo Company, add a **9% tax rate** (**Accounting → Advanced → Tax rates → New tax rate**). The Demo Company is not Singaporean.
+3. On the server, update the connector and fill in the keys:
+
+   ```bash
+   sudo -u poc git -C /opt/poc/micros-xero-poc pull
+   ```
 
    ```bash
    sudo nano /etc/micros-xero-poc.env
    ```
 
-3. Check the Demo Company. This reports what is missing and changes nothing:
-
-   ```bash
-   cd /opt/poc/micros-xero-poc && sudo bash -c 'set -a; . /etc/micros-xero-poc.env; set +a; python3 -m poc.xero_setup'
-   ```
-
-   It needs a **9% sales tax rate**. The Demo Company is not a Singapore company, so add one in Xero first (**Accounting → Advanced → Tax rates → New tax rate**, 9%).
-
-4. Add the missing accounts and the "Location" tracking options:
-
-   ```bash
-   cd /opt/poc/micros-xero-poc && sudo bash -c 'set -a; . /etc/micros-xero-poc.env; set +a; python3 -m poc.xero_setup --create'
-   ```
-
-5. Set `XERO_LIVE=1` in the same settings file, then restart the connector:
+   Set `XERO_CLIENT_ID`, `XERO_CLIENT_SECRET`, `XERO_REDIRECT_URI=https://xero-<ip>.sslip.io/xero/callback` and `XERO_LIVE=1`. Then restart the connector:
 
    ```bash
    sudo systemctl restart micros-xero-poc
    ```
 
-   Posted journals appear in Xero under **Accounting → Manual journals** as drafts.
+4. Open the connector and click **Connect to Xero**. Sign in and choose the **Demo Company**.
+5. Click **Check Xero setup**, then **Create missing accounts and tracking** if it lists anything missing.
+
+Posted journals appear in Xero under **Accounting → Manual journals** as drafts. A Xero custom connection (client credentials, paid plan) also works: leave `XERO_REDIRECT_URI` empty.
 
 Optional settings in the same file:
 - `XERO_TAX_TYPE=...` forces a specific tax code.
-- `XERO_NO_TRACKING=1` posts without the Location tracking category, for organisations that already use both of Xero's tracking slots.
+- `XERO_NO_TRACKING=1` posts without the Location tracking category.
 
 ## Good to know
 

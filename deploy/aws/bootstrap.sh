@@ -178,10 +178,13 @@ if [ ! -f "$ENVF" ]; then
   cat > "$ENVF" <<EOF
 ORDERRESTRO_URL=http://127.0.0.1:1995
 ORDERRESTRO_API_KEY=$(cat "$STATE/api-key")
-# To post to a real Xero demo company, fill these in and set XERO_LIVE=1,
-# then: sudo systemctl restart micros-xero-poc
+# To post to a real Xero company: create a "Web app" at developer.xero.com with
+# redirect URI https://$XERO_HOST/xero/callback, fill in its ID and secret, set
+# XERO_LIVE=1, run: sudo systemctl restart micros-xero-poc
+# then click "Connect to Xero" on the connector page.
 XERO_CLIENT_ID=
 XERO_CLIENT_SECRET=
+XERO_REDIRECT_URI=https://$XERO_HOST/xero/callback
 XERO_LIVE=0
 EOF
   chmod 600 "$ENVF"
