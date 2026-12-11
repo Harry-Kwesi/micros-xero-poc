@@ -97,6 +97,16 @@ class SetupToolTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("All set", out)
 
+    def test_same_type_but_different_purpose_is_flagged(self):
+        x = FakeXero(accounts=[{"Code": "827", "Name": "Employee Tax Payable", "Type": "CURRLIAB", "Status": "ACTIVE"},
+                               {"Code": "860", "Name": "Rounding", "Type": "CURRLIAB", "Status": "ACTIVE"},
+                               {"Code": "200", "Name": "Sales", "Type": "REVENUE", "Status": "ACTIVE"}])
+        code, out = self.run_tool(x, "--create")
+        self.assertEqual(code, 1)
+        self.assertIn("CHECK 827", out)
+        self.assertIn("ok  860", out)
+        self.assertIn("ok  200", out)
+
     def test_bank_account_on_a_revenue_code_is_flagged(self):
         x = FakeXero(accounts=[{"Code": "200", "Name": "Cheque", "Type": "BANK", "Status": "ACTIVE"}])
         code, out = self.run_tool(x, "--create")

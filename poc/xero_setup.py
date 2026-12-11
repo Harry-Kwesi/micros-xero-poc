@@ -16,6 +16,7 @@ organisation, agree the chart of accounts with the accountant first.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 
 from .server import load_cfg
@@ -31,8 +32,20 @@ OK_TYPES = {
     "REVENUE": {"REVENUE", "SALES", "OTHERINCOME", "DIRECTCOSTS"},
     "CURRENT": {"CURRENT", "CURRLIAB", "BANK", "LIABILITY"},
     "CURRLIAB": {"CURRLIAB", "LIABILITY", "CURRENT"},
-    "EXPENSE": {"EXPENSE", "OVERHEADS", "DIRECTCOSTS", "OTHERINCOME", "REVENUE"},
+    "EXPENSE": {"EXPENSE", "OVERHEADS", "DIRECTCOSTS", "OTHERINCOME", "REVENUE", "CURRLIAB"},
 }
+# Words too generic to tell two accounts apart.
+GENERIC = {"payable", "clearing", "income", "account", "accounts", "liability", "expense", "revenue", "other"}
+
+
+def same_purpose(existing: str, wanted: str) -> bool:
+    """Does the account already in Xero look like the one the mapping means?
+
+    'Sales' fits 'Sales - Food' and 'Rounding' fits 'POS Rounding', but
+    'Employee Tax Payable' does not fit 'Tips Payable to Staff'.
+    """
+    words = lambda n: {w for w in re.findall(r"[a-z]+", n.lower()) if len(w) > 3 and w not in GENERIC}
+    return bool(words(existing) & words(wanted))
 
 
 def wanted_accounts(cfg: dict) -> dict[str, tuple[str, str]]:
@@ -93,12 +106,15 @@ def main(argv=None, xero: XeroClient | None = None) -> int:
     for code, (name, typ) in sorted(wanted_accounts(cfg).items()):
         have = accounts.get(code)
         if have:
-            ok = have.get("Type") in OK_TYPES.get(typ, {typ}) and have.get("Status") == "ACTIVE"
-            flag = "ok " if ok else "CHECK"
+            type_ok = have.get("Type") in OK_TYPES.get(typ, {typ}) and have.get("Status") == "ACTIVE"
+            name_ok = same_purpose(have.get("Name", ""), name)
+            ok = type_ok and name_ok
             if not ok:
                 problems += 1
-            print(f"  {flag} {code:<6} exists as '{have.get('Name')}' ({have.get('Type')}, {have.get('Status')})"
-                  + ("" if ok else f"; the mapping uses it for '{name}'"))
+            why = "" if ok else (f"; the mapping uses it for '{name}'" + ("" if name_ok else
+                  ", which looks like a different account: give the mapping a free code"))
+            print(f"  {'ok ' if ok else 'CHECK'} {code:<6} exists as '{have.get('Name')}'"
+                  f" ({have.get('Type')}, {have.get('Status')}){why}")
         elif args.create:
             body = {"Code": code, "Name": name, "Type": typ}
             if typ in ("CURRENT", "CURRLIAB"):

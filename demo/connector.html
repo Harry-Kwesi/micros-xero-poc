@@ -168,7 +168,8 @@ const renderXero = () => {
   if (!X || !X.configured) { el.innerHTML = ''; return; }
   const errBox = XERR ? `<div class="err"><b>Xero sign-in didn't finish.</b> ${esc(XERR)}</div>` : '';
   const report = SETUP ? `<pre>${esc(SETUP.report)}</pre>` +
-    (SETUP.ok ? '' : '<button class="btn" data-setup="1">Create missing accounts and tracking</button>') : '';
+    (SETUP.ok ? '' : '<button class="btn" data-setup="1">Create missing accounts and tracking</button>') +
+    '<button class="btn" data-close-setup>Close</button>' : '';
   if (X.auth === 'oauth' && !X.connected) {
     el.innerHTML = errBox + `<div class="xero"><p><b>Connect to Xero.</b> Sign in once and pick the organisation (the Demo Company for testing). The connector stays connected after that.</p>
       <a class="btn conn" href="xero/connect">Connect to Xero</a></div>`;
@@ -187,6 +188,7 @@ document.addEventListener('click', async e => {
     try { const r = await fetch('api/xero/setup' + (b.dataset.setup === '1' ? '?create=1' : ''), {method:'POST'}); SETUP = await r.json(); }
     catch (err) { SETUP = {ok:false, report:'Could not reach the connector.'}; }
     renderXero(); return; }
+  if ('closeSetup' in b.dataset) { SETUP = null; renderXero(); return; }
   if ('disconnect' in b.dataset) { await fetch('api/xero/disconnect', {method:'POST'}); SETUP = null; toast('Disconnected from Xero'); load(); return; }
   if (b.dataset.o) { sel = b.dataset.o; render(); }
   else if (b.id === 'prev' || b.id === 'next') { $('day').value = shift($('day').value, b.id === 'prev' ? -1 : 1); load(); }
